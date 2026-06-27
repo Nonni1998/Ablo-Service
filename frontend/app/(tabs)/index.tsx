@@ -1,0 +1,336 @@
+import { useRouter } from "expo-router";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import {
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import * as Haptics from "expo-haptics";
+import { colors, contact, fonts, radius, spacing } from "@/src/theme";
+
+const HERO =
+  "https://images.unsplash.com/photo-1640027659327-96f1043e4278?crop=entropy&cs=srgb&fm=jpg&q=85&w=1080";
+
+const SERVICES = [
+  {
+    icon: "crown",
+    title: "Master Compte",
+    desc: "Devenez agent officiel 1xBet et gérez votre propre réseau.",
+  },
+  {
+    icon: "store",
+    title: "Sous-Caisse",
+    desc: "Ouvrez vos points de vente, rechargez et effectuez les retraits pour vos clients.",
+  },
+  {
+    icon: "tag",
+    title: "Code Promo",
+    desc: "Obtenez un code personnalisé et touchez des commissions à vie sur les mises.",
+  },
+];
+
+const FEATURES = [
+  { icon: "shield-checkmark", label: "Sécurité & Confiance" },
+  { icon: "people", label: "Accompagnement" },
+  { icon: "flash", label: "Rapidité" },
+  { icon: "headset", label: "Soutien 24H/24" },
+];
+
+export default function Home() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+
+  const openWhatsApp = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    Linking.openURL(
+      `https://wa.me/${contact.whatsapp}?text=${encodeURIComponent(
+        "Bonjour ABLO SERVICE, je souhaite devenir partenaire 1xBet."
+      )}`
+    );
+  };
+  const call = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    Linking.openURL(`tel:+${contact.phone}`);
+  };
+
+  return (
+    <View style={styles.container}>
+      <ScrollView
+        contentContainerStyle={{ paddingBottom: 120 }}
+        showsVerticalScrollIndicator={false}
+        testID="home-scroll"
+      >
+        {/* HERO */}
+        <View style={styles.hero}>
+          <Image source={HERO} style={StyleSheet.absoluteFill} contentFit="cover" transition={300} />
+          <LinearGradient
+            colors={["rgba(5,10,21,0.45)", "rgba(5,10,21,0.85)", colors.surface]}
+            style={StyleSheet.absoluteFill}
+          />
+          <View style={[styles.heroContent, { paddingTop: insets.top + spacing.lg }]}>
+            <View style={styles.brandRow}>
+              <View style={styles.brandBadge}>
+                <Text style={styles.brandBadgeText}>1X</Text>
+              </View>
+              <View>
+                <Text style={styles.brandName}>ABLO SERVICE</Text>
+                <Text style={styles.brandTag}>Partenaire officiel 1xBet</Text>
+              </View>
+            </View>
+
+            <Text style={styles.heroTitle}>
+              Devenez votre{"\n"}propre <Text style={styles.heroGold}>Patron</Text>
+            </Text>
+            <Text style={styles.heroSub}>
+              Passez de simple parieur à Partenaire et Gérant. Bâtissez votre propre empire.
+            </Text>
+
+            <Pressable
+              style={styles.cta}
+              onPress={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                router.push("/partenaire");
+              }}
+              testID="hero-cta-button"
+            >
+              <Text style={styles.ctaText}>Devenir Partenaire</Text>
+              <Ionicons name="arrow-forward" size={18} color={colors.onBrand} />
+            </Pressable>
+          </View>
+        </View>
+
+        {/* OFFER BANNER */}
+        <View style={styles.offerCard} testID="offer-banner">
+          <MaterialCommunityIcons name="crown" size={28} color={colors.brand} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.offerLabel}>OFFRE SPÉCIALE D’INSCRIPTION</Text>
+            <Text style={styles.offerValue}>
+              Jusqu’à <Text style={styles.offerBig}>200%</Text>
+            </Text>
+            <Text style={styles.offerSub}>sur le premier dépôt</Text>
+          </View>
+        </View>
+
+        {/* SERVICES */}
+        <Text style={styles.sectionTitle}>Nos Services Exclusifs</Text>
+        <View style={styles.servicesWrap}>
+          {SERVICES.map((s) => (
+            <View key={s.title} style={styles.serviceCard} testID={`service-${s.title}`}>
+              <View style={styles.serviceIcon}>
+                <MaterialCommunityIcons name={s.icon as any} size={24} color={colors.brand} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.serviceTitle}>{s.title}</Text>
+                <Text style={styles.serviceDesc}>{s.desc}</Text>
+              </View>
+            </View>
+          ))}
+        </View>
+
+        {/* FEATURES */}
+        <View style={styles.featuresRow}>
+          {FEATURES.map((f) => (
+            <View key={f.label} style={styles.feature}>
+              <Ionicons name={f.icon as any} size={22} color={colors.brand} />
+              <Text style={styles.featureLabel}>{f.label}</Text>
+            </View>
+          ))}
+        </View>
+
+        {/* CONTACT */}
+        <Text style={styles.sectionTitle}>Contactez-nous</Text>
+        <View style={styles.contactCard}>
+          <View style={styles.contactLocation}>
+            <Ionicons name="location" size={20} color={colors.brand} />
+            <Text style={styles.contactLocationText}>{contact.location}</Text>
+          </View>
+          <Text style={styles.contactHint}>
+            Notre équipe vous accompagne de A à Z pour démarrer votre business aujourd’hui.
+          </Text>
+          <Pressable style={[styles.contactBtn, styles.waBtn]} onPress={openWhatsApp} testID="whatsapp-button">
+            <Ionicons name="logo-whatsapp" size={20} color="#FFFFFF" />
+            <Text style={styles.contactBtnText}>WhatsApp · {contact.whatsappDisplay}</Text>
+          </Pressable>
+          <Pressable style={[styles.contactBtn, styles.callBtn]} onPress={call} testID="call-button">
+            <Ionicons name="call" size={20} color={colors.brand} />
+            <Text style={[styles.contactBtnText, { color: colors.brand }]}>
+              Appeler · {contact.phoneDisplay}
+            </Text>
+          </Pressable>
+        </View>
+
+        <Text style={styles.footer}>
+          AVEC ABLO SERVICE, LA VICTOIRE EST ENTRE VOS MAINS.
+        </Text>
+      </ScrollView>
+
+      {/* FAB WhatsApp */}
+      <Pressable style={[styles.fab, { bottom: 84 }]} onPress={openWhatsApp} testID="fab-whatsapp">
+        <Ionicons name="logo-whatsapp" size={28} color="#FFFFFF" />
+      </Pressable>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.surface },
+  hero: { minHeight: 420, justifyContent: "flex-end" },
+  heroContent: { paddingHorizontal: spacing.xl, paddingBottom: spacing.xl },
+  brandRow: { flexDirection: "row", alignItems: "center", gap: spacing.md, marginBottom: spacing.xxl },
+  brandBadge: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.pill,
+    borderWidth: 1.5,
+    borderColor: colors.brand,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(212,175,55,0.12)",
+  },
+  brandBadgeText: { color: colors.brand, fontFamily: fonts.bodySemi, fontSize: 16 },
+  brandName: { color: colors.onSurface, fontFamily: fonts.bodySemi, fontSize: 16, letterSpacing: 1 },
+  brandTag: { color: colors.onSurfaceTertiary, fontFamily: fonts.body, fontSize: 12 },
+  heroTitle: { color: colors.onSurface, fontFamily: fonts.display, fontSize: 44, lineHeight: 48 },
+  heroGold: { color: colors.brand, fontFamily: fonts.display },
+  heroSub: {
+    color: colors.onSurfaceSecondary,
+    fontFamily: fonts.body,
+    fontSize: 15,
+    lineHeight: 22,
+    marginTop: spacing.md,
+    marginBottom: spacing.xl,
+  },
+  cta: {
+    backgroundColor: colors.brand,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+    paddingVertical: spacing.lg,
+    borderRadius: radius.pill,
+  },
+  ctaText: { color: colors.onBrand, fontFamily: fonts.bodySemi, fontSize: 16 },
+
+  offerCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.lg,
+    marginHorizontal: spacing.xl,
+    marginTop: spacing.xl,
+    padding: spacing.lg,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.brandTertiary,
+    backgroundColor: colors.surfaceSecondary,
+  },
+  offerLabel: { color: colors.brand, fontFamily: fonts.bodySemi, fontSize: 11, letterSpacing: 1 },
+  offerValue: { color: colors.onSurface, fontFamily: fonts.body, fontSize: 14, marginTop: 2 },
+  offerBig: { color: colors.brand, fontFamily: fonts.display, fontSize: 30 },
+  offerSub: { color: colors.onSurfaceTertiary, fontFamily: fonts.body, fontSize: 12 },
+
+  sectionTitle: {
+    color: colors.onSurface,
+    fontFamily: fonts.display,
+    fontSize: 26,
+    marginHorizontal: spacing.xl,
+    marginTop: spacing.xxl,
+    marginBottom: spacing.lg,
+  },
+  servicesWrap: { paddingHorizontal: spacing.xl, gap: spacing.md },
+  serviceCard: {
+    flexDirection: "row",
+    gap: spacing.lg,
+    backgroundColor: colors.surfaceSecondary,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.lg,
+  },
+  serviceIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: radius.md,
+    backgroundColor: "rgba(212,175,55,0.10)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  serviceTitle: { color: colors.brand, fontFamily: fonts.bodySemi, fontSize: 16, marginBottom: 4 },
+  serviceDesc: { color: colors.onSurfaceSecondary, fontFamily: fonts.body, fontSize: 13, lineHeight: 19 },
+
+  featuresRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    paddingHorizontal: spacing.xl,
+    marginTop: spacing.xl,
+    gap: spacing.md,
+  },
+  feature: {
+    width: "47%",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    backgroundColor: colors.surfaceSecondary,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  featureLabel: { color: colors.onSurfaceSecondary, fontFamily: fonts.body, fontSize: 12, flex: 1 },
+
+  contactCard: {
+    marginHorizontal: spacing.xl,
+    backgroundColor: colors.surfaceSecondary,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.lg,
+    gap: spacing.md,
+  },
+  contactLocation: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  contactLocationText: { color: colors.onSurface, fontFamily: fonts.bodySemi, fontSize: 16 },
+  contactHint: { color: colors.onSurfaceTertiary, fontFamily: fonts.body, fontSize: 13, lineHeight: 19 },
+  contactBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+    paddingVertical: spacing.lg,
+    borderRadius: radius.pill,
+  },
+  waBtn: { backgroundColor: colors.whatsapp },
+  callBtn: { backgroundColor: "transparent", borderWidth: 1.5, borderColor: colors.brand },
+  contactBtnText: { color: "#FFFFFF", fontFamily: fonts.bodySemi, fontSize: 15 },
+
+  footer: {
+    color: colors.onSurfaceTertiary,
+    fontFamily: fonts.bodySemi,
+    fontSize: 12,
+    textAlign: "center",
+    letterSpacing: 1,
+    marginTop: spacing.xxl,
+    paddingHorizontal: spacing.xl,
+  },
+
+  fab: {
+    position: "absolute",
+    right: spacing.xl,
+    width: 56,
+    height: 56,
+    borderRadius: radius.pill,
+    backgroundColor: colors.whatsapp,
+    alignItems: "center",
+    justifyContent: "center",
+    elevation: 6,
+    shadowColor: "#000",
+    shadowOpacity: 0.4,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+  },
+});

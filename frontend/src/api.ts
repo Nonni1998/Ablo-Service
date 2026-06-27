@@ -1,0 +1,53 @@
+import { storage } from "@/src/utils/storage";
+
+const BASE = process.env.EXPO_PUBLIC_BACKEND_URL;
+export const API = `${BASE}/api`;
+
+const TOKEN_KEY = "ablo_token";
+
+export async function getToken(): Promise<string | null> {
+  return await storage.secureGet(TOKEN_KEY, null as any);
+}
+export async function setToken(token: string) {
+  await storage.secureSet(TOKEN_KEY, token);
+}
+export async function clearToken() {
+  await storage.secureRemove(TOKEN_KEY);
+}
+
+async function request(path: string, options: RequestInit = {}, auth = false) {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(options.headers as Record<string, string>),
+  };
+  if (auth) {
+    const token = await getToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+  }
+  const res = await fetch(`${API}${path}`, { ...options, headers });
+  const text = await res.text();
+  let data: any = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = text;
+  }
+  if (!res.ok) {
+    const detail = (data && data.detail) || "Une erreur est survenue";
+    throw new Error(typeof detail === "string" ? detail : "Erreur serveur");
+  }
+  return data;
+}
+
+export const api = {
+  createLead: (body: { nom: string; telephone: string; ville: string; service: string }) =>
+    request("/leads", { method: "POST", body: JSON.stringify(body) }),
+  getPromoCodes: () => request("/promo-codes"),
+  register: (body: { nom: string; email: string; password: string }) =>
+    request("/auth/register", { method: "POST", body: JSON.stringify(body) }),
+  login: (body: { email: string; password: string }) =>
+    request("/auth/login", { method: "POST", body: JSON.stringify(body) }),
+  me: () => request("/auth/me", {}, true),
+  agentLeads: () => request("/agent/leads", {}, true),
+  agentStats: () => request("/agent/stats", {}, true),
+};

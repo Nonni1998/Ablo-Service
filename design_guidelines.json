@@ -1,0 +1,145 @@
+{
+  "app_name": "Ablo Service",
+  "personality": "6 Glass / Luxe DARK",
+  "personality_one_liner": "A premium, authoritative, and cinematic dark mode experience with metallic gold accents, conveying wealth, exclusivity, and financial trust.",
+  "color": {
+    "surface": "#050A15",
+    "onSurface": "#FFFFFF",
+    "surfaceSecondary": "#0E172A",
+    "onSurfaceSecondary": "#CBD5E1",
+    "surfaceTertiary": "#1E293B",
+    "onSurfaceTertiary": "#94A3B8",
+    "surfaceInverse": "#F8FAFC",
+    "onSurfaceInverse": "#0F172A",
+    "brand": "#D4AF37",
+    "brandPrimary": "#D4AF37",
+    "onBrandPrimary": "#050A15",
+    "brandSecondary": "#E6C25B",
+    "onBrandSecondary": "#050A15",
+    "brandTertiary": "#9A7E24",
+    "onBrandTertiary": "#FFFFFF",
+    "success": "#22C55E",
+    "onSuccess": "#FFFFFF",
+    "warning": "#F59E0B",
+    "onWarning": "#FFFFFF",
+    "error": "#EF4444",
+    "onError": "#FFFFFF",
+    "info": "#3B82F6",
+    "onInfo": "#FFFFFF",
+    "border": "#1E293B",
+    "borderStrong": "#334155",
+    "divider": "#0F172A"
+  },
+  "typography": {
+    "displayFontFamily": "Playfair Display",
+    "textFontFamily": "Plus Jakarta Sans",
+    "scale": {
+      "sm": 12,
+      "base": 14,
+      "lg": 16,
+      "xl": 20,
+      "2xl": 24
+    }
+  },
+  "spacing": {
+    "rule": "Generous cinematic spacing; use large hero areas and avoid dense grids. Whitespace communicates exclusivity.",
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "2xl": 32,
+    "3xl": 48
+  },
+  "radius_tokens": {
+    "sm": 6,
+    "md": 12,
+    "lg": 20,
+    "pill": 999
+  },
+  "shadow_tier": 0,
+  "navigation": "bottom_tabs",
+  "icon_set": "Phosphor",
+  "glassmorphism": {
+    "enabled": true,
+    "do's": [
+      "Use on sticky headers, bottom tab bar, bottom-sheet drag handles.",
+      "Use frosted glass overlay on hero/featured cards resting over abstract gold/navy photography.",
+      "Use on floating action buttons (FABs)."
+    ],
+    "dont's": [
+      "Do not use on dense lists, form fields, or body content.",
+      "Do not use without a tinted translucent base underneath (≥75% opacity) to guarantee readability."
+    ]
+  },
+  "platform_libraries": {
+    "glass": {
+      "ios": "expo-glass-effect",
+      "android": "expo-blur",
+      "low_end_android_fallback": "solid surfaceSecondary"
+    },
+    "image": "expo-image",
+    "blur": "expo-blur",
+    "bottom_sheet": "@gorhom/bottom-sheet",
+    "animation": "react-native-reanimated",
+    "gesture": "react-native-gesture-handler"
+  },
+  "screens": [
+    {
+      "name": "Home Showcase",
+      "purpose": "A cinematic landing screen converting prospects into affiliates with a strong hero, service cards, and direct contact CTAs.",
+      "states": {
+        "loading": "Centered gold spinner over dark navy.",
+        "empty": "N/A - static content.",
+        "error": "Readable message in center with gold Retry button."
+      },
+      "layout": "Hero image banner with vertical dark gradient scrim -> Oversized serif headline 'Devenez votre propre patron avec 1xBet' -> Call to Action (Form link) -> 'Services Exclusifs' section (Master Compte, Sous-Caisse, Code Promo) as glass cards -> Floating FAB for WhatsApp contact."
+    },
+    {
+      "name": "Promo Codes",
+      "purpose": "Provide users with VIP affiliate codes and an instant 1-tap copy mechanism.",
+      "states": {
+        "loading": "N/A",
+        "empty": "Glass empty state with gold spark icon: 'Aucun code VIP disponible'.",
+        "error": "N/A"
+      },
+      "layout": "Vertical list of cards. Each card contains the promo code text (e.g., NBASSE90) prominently and a gold 'Copier' button. Use haptic feedback on copy."
+    },
+    {
+      "name": "Lead Form",
+      "purpose": "Capture prospect details for the ABLO SERVICE agency.",
+      "states": {
+        "loading": "Gold spinner inside the submit button.",
+        "empty": "N/A",
+        "error": "Red inline validation texts under fields."
+      },
+      "layout": "Single column form inside KeyboardAvoidingView. Labels above text inputs. Fields: Nom, Téléphone, Ville, Service Souhaité. Sticky primary gold CTA pinned at the bottom."
+    },
+    {
+      "name": "Agent Dashboard",
+      "purpose": "Private space for agents to view registered leads and track commissions.",
+      "states": {
+        "loading": "Skeleton rows reflecting the list.",
+        "empty": "Illustration/Icon of a folder: 'Aucun prospect enregistré pour le moment.'",
+        "error": "Error message with retry."
+      },
+      "layout": "Top sticky header with Agent name and Total Count. Below, a scrollable dense list of captured leads (Name, Phone, Service, Date) grouped in surfaceSecondary cards. Uses a slightly more utilitarian layout but retains the luxe dark/gold palette."
+    }
+  ],
+  "images": {
+    "hero_background": {
+      "url": "https://images.unsplash.com/photo-1640027659327-96f1043e4278?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA3MDR8MHwxfHNlYXJjaHwxfHxhYnN0cmFjdCUyMGRhcmslMjBuYXZ5JTIwZ29sZCUyMGx1eHVyeXxlbnwwfHx8fDE3ODI1Mjg1NjV8MA&ixlib=rb-4.1.0&q=85",
+      "alt": "Abstract dark navy and gold background"
+    }
+  },
+  "instructions_to_main_agent": [
+    "Strictly follow the Dark Navy and Gold theme. Do not use generic blues or indigos. Use the provided hex codes for surfaces and brand accents.",
+    "Ensure 'Glass / Luxe' rules are applied: use blur, translucency, grain, and layered surfaces to create depth rather than heavy drop shadows.",
+    "For the hero banner, apply the mandatory gradient-to-dark scrim pattern (Layer 1: expo-linear-gradient, vertical, transparent to ≥75% surfaceInverse/surface) to ensure the 'Devenez votre propre patron' headline is fully readable.",
+    "Implement a sticky primary CTA for the Lead Form above the safe-area home indicator, floating over scrolling content if necessary.",
+    "Include haptics on promo code 'Copier' actions, form submissions, and tab navigation.",
+    "Use 'Playfair Display' for all prominent headings and 'Plus Jakarta Sans' (max weight 500) for body and UI elements to maintain the editorial/luxe feel.",
+    "The 1xBet / Ablo Service logos should fallback to initials 'AS' and '1X' in a gold-tinted circle if actual transparent PNGs are not supplied via props.",
+    "Make sure all text on the gold brandPrimary buttons is dark (onBrandPrimary) for maximum contrast and legibility."
+  ]
+}

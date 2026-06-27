@@ -20,7 +20,7 @@ export default function Toast({ visible, message, type = "success" }: Props) {
     transform: [{ translateY: translateY.value }],
   }));
 
-  if (!visible && opacity.value === 0) return null;
+  if (!visible) return null;
 
   return (
     <Animated.View pointerEvents="none" style={[styles.wrap, style]} testID="toast">

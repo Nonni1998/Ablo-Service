@@ -74,6 +74,46 @@ def send_recharge_notification(client_nom: str, bet_id: str, amount: float, note
     except Exception as e:
         logger.error(f"Failed to send recharge email: {e}")
 
+
+def send_client_status_email(client_email: str, client_nom: str, bet_id: str, amount: float, status: str):
+    """Notify the client when their recharge is validated or rejected. Fail-safe."""
+    if not (SENDGRID_API_KEY and SENDER_EMAIL and client_email):
+        return
+    validated = status == "validee"
+    titre = "Recharge validée ✅" if validated else "Recharge non aboutie"
+    couleur = "#22C55E" if validated else "#EF4444"
+    message_corps = (
+        f"Votre compte 1xBet (ID {bet_id}) a été crédité de {int(amount):,} FCFA. Bonne chance !"
+        if validated
+        else f"Votre demande de recharge de {int(amount):,} FCFA (ID {bet_id}) n'a pas pu être validée. Contactez l'agent pour plus d'informations."
+    )
+    try:
+        html = f"""
+        <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden">
+          <div style="background:#050A15;padding:20px 24px">
+            <h2 style="color:#D4AF37;margin:0">ABLO SERVICE</h2>
+            <p style="color:#CBD5E1;margin:4px 0 0">Partenaire officiel 1xBet</p>
+          </div>
+          <div style="padding:24px">
+            <h3 style="color:{couleur};margin:0 0 12px">{titre}</h3>
+            <p style="font-size:15px;color:#0F172A">Bonjour {client_nom},</p>
+            <p style="font-size:15px;color:#0F172A">{message_corps}</p>
+            <p style="font-size:13px;color:#64748B;margin-top:20px">Merci de votre confiance — ABLO SERVICE.</p>
+          </div>
+        </div>
+        """
+        message = Mail(
+            from_email=SENDER_EMAIL,
+            to_emails=client_email,
+            subject=f"{titre} — {int(amount):,} FCFA",
+            html_content=html,
+        )
+        sg = SendGridAPIClient(SENDGRID_API_KEY)
+        sg.send(message)
+        logger.info("Client status email sent.")
+    except Exception as e:
+        logger.error(f"Failed to send client status email: {e}")
+
 app = FastAPI()
 api_router = APIRouter(prefix="/api")
 
@@ -250,7 +290,7 @@ async def all_recharges(status_filter: Optional[str] = None, current=Depends(req
     return [Recharge(**{k: v for k, v in d.items() if k != "_id"}) for d in docs]
 
 @api_router.post("/recharges/{recharge_id}/validate", response_model=Recharge)
-async def validate_recharge(recharge_id: str, current=Depends(require_agent)):
+async def validate_recharge(recharge_id: str, background_tasks: BackgroundTasks, current=Depends(require_agent)):
     doc = await db.recharges.find_one({"id": recharge_id})
     if not doc:
         raise HTTPException(status_code=404, detail="Demande introuvable")
@@ -258,10 +298,14 @@ async def validate_recharge(recharge_id: str, current=Depends(require_agent)):
         "status": "validee", "agent_email": current.get("email"),
         "updated_at": datetime.now(timezone.utc).isoformat()}})
     doc = await db.recharges.find_one({"id": recharge_id})
+    background_tasks.add_task(
+        send_client_status_email, doc.get("client_email", ""), doc.get("client_nom", ""),
+        doc.get("bet_id", ""), float(doc.get("amount", 0)), "validee"
+    )
     return Recharge(**{k: v for k, v in doc.items() if k != "_id"})
 
 @api_router.post("/recharges/{recharge_id}/reject", response_model=Recharge)
-async def reject_recharge(recharge_id: str, current=Depends(require_agent)):
+async def reject_recharge(recharge_id: str, background_tasks: BackgroundTasks, current=Depends(require_agent)):
     doc = await db.recharges.find_one({"id": recharge_id})
     if not doc:
         raise HTTPException(status_code=404, detail="Demande introuvable")
@@ -269,6 +313,10 @@ async def reject_recharge(recharge_id: str, current=Depends(require_agent)):
         "status": "rejetee", "agent_email": current.get("email"),
         "updated_at": datetime.now(timezone.utc).isoformat()}})
     doc = await db.recharges.find_one({"id": recharge_id})
+    background_tasks.add_task(
+        send_client_status_email, doc.get("client_email", ""), doc.get("client_nom", ""),
+        doc.get("bet_id", ""), float(doc.get("amount", 0)), "rejetee"
+    )
     return Recharge(**{k: v for k, v in doc.items() if k != "_id"})
 
 # Public: capture prospect (lead)

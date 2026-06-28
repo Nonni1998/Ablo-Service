@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { api } from "@/src/api";
@@ -21,6 +22,7 @@ const SERVICES = ["Master Compte", "Sous-Caisse", "Code Promo", "Autre"];
 
 export default function Partenaire() {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const [nom, setNom] = useState("");
   const [telephone, setTelephone] = useState("");
   const [ville, setVille] = useState("");
@@ -97,6 +99,9 @@ export default function Partenaire() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
+          <Pressable style={styles.backBtn} onPress={() => router.back()} testID="back-button">
+            <Ionicons name="arrow-back" size={22} color={colors.onSurface} />
+          </Pressable>
           <Text style={styles.title}>Devenir Partenaire</Text>
           <Text style={styles.subtitle}>
             Rejoignez le réseau des gagnants. Remplissez le formulaire et nous vous rappelons.
@@ -181,6 +186,7 @@ export default function Partenaire() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.surface },
+  backBtn: { width: 40, height: 40, justifyContent: "center", marginBottom: spacing.sm, marginLeft: -spacing.xs },
   title: { color: colors.onSurface, fontFamily: fonts.display, fontSize: 30 },
   subtitle: {
     color: colors.onSurfaceSecondary,

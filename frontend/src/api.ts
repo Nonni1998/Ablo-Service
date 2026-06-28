@@ -43,11 +43,19 @@ export const api = {
   createLead: (body: { nom: string; telephone: string; ville: string; service: string }) =>
     request("/leads", { method: "POST", body: JSON.stringify(body) }),
   getPromoCodes: () => request("/promo-codes"),
-  register: (body: { nom: string; email: string; password: string }) =>
+  register: (body: { nom: string; email: string; password: string; role?: string; telephone?: string }) =>
     request("/auth/register", { method: "POST", body: JSON.stringify(body) }),
   login: (body: { email: string; password: string }) =>
     request("/auth/login", { method: "POST", body: JSON.stringify(body) }),
   me: () => request("/auth/me", {}, true),
+  // Recharges
+  createRecharge: (body: { bet_id: string; amount: number; note?: string }) =>
+    request("/recharges", { method: "POST", body: JSON.stringify(body) }, true),
+  myRecharges: () => request("/recharges/mine", {}, true),
+  allRecharges: (statusFilter?: string) =>
+    request(`/recharges${statusFilter ? `?status_filter=${statusFilter}` : ""}`, {}, true),
+  validateRecharge: (id: string) => request(`/recharges/${id}/validate`, { method: "POST" }, true),
+  rejectRecharge: (id: string) => request(`/recharges/${id}/reject`, { method: "POST" }, true),
   agentLeads: () => request("/agent/leads", {}, true),
   agentStats: () => request("/agent/stats", {}, true),
 };

@@ -75,8 +75,8 @@ export default function Home() {
           />
           <View style={[styles.heroContent, { paddingTop: insets.top + spacing.lg }]}>
             <View style={styles.brandRow}>
-              <View style={styles.brandBadge}>
-                <Text style={styles.brandBadgeText}>1X</Text>
+              <View style={styles.logoChip}>
+                <Image source={require("../../assets/images/ablo-logo.png")} style={styles.logoImg} contentFit="contain" />
               </View>
               <View>
                 <Text style={styles.brandName}>ABLO SERVICE</Text>
@@ -95,12 +95,24 @@ export default function Home() {
               style={styles.cta}
               onPress={() => {
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                router.push("/recharge");
+              }}
+              testID="hero-recharge-button"
+            >
+              <Ionicons name="wallet" size={18} color={colors.onBrand} />
+              <Text style={styles.ctaText}>Recharger mon compte</Text>
+            </Pressable>
+
+            <Pressable
+              style={styles.ctaSecondary}
+              onPress={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                 router.push("/partenaire");
               }}
               testID="hero-cta-button"
             >
-              <Text style={styles.ctaText}>Devenir Partenaire</Text>
-              <Ionicons name="arrow-forward" size={18} color={colors.onBrand} />
+              <Text style={styles.ctaSecondaryText}>Devenir Partenaire</Text>
+              <Ionicons name="arrow-forward" size={16} color={colors.brand} />
             </Pressable>
           </View>
         </View>
@@ -183,17 +195,16 @@ const styles = StyleSheet.create({
   hero: { minHeight: 420, justifyContent: "flex-end" },
   heroContent: { paddingHorizontal: spacing.xl, paddingBottom: spacing.xl },
   brandRow: { flexDirection: "row", alignItems: "center", gap: spacing.md, marginBottom: spacing.xxl },
-  brandBadge: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.pill,
-    borderWidth: 1.5,
-    borderColor: colors.brand,
+  logoChip: {
+    width: 52,
+    height: 52,
+    borderRadius: radius.md,
+    backgroundColor: "#FFFFFF",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(212,175,55,0.12)",
+    padding: 4,
   },
-  brandBadgeText: { color: colors.brand, fontFamily: fonts.bodySemi, fontSize: 16 },
+  logoImg: { width: "100%", height: "100%" },
   brandName: { color: colors.onSurface, fontFamily: fonts.bodySemi, fontSize: 16, letterSpacing: 1 },
   brandTag: { color: colors.onSurfaceTertiary, fontFamily: fonts.body, fontSize: 12 },
   heroTitle: { color: colors.onSurface, fontFamily: fonts.display, fontSize: 44, lineHeight: 48 },
@@ -216,6 +227,18 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
   },
   ctaText: { color: colors.onBrand, fontFamily: fonts.bodySemi, fontSize: 16 },
+  ctaSecondary: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+    paddingVertical: spacing.md,
+    borderRadius: radius.pill,
+    borderWidth: 1.5,
+    borderColor: colors.brand,
+    marginTop: spacing.md,
+  },
+  ctaSecondaryText: { color: colors.brand, fontFamily: fonts.bodySemi, fontSize: 15 },
 
   offerCard: {
     flexDirection: "row",

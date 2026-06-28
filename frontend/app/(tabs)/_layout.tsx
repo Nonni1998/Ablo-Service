@@ -29,6 +29,13 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="recharge"
+        options={{
+          title: "Recharge",
+          tabBarIcon: ({ color, size }) => <Ionicons name="wallet" size={size} color={color} />,
+        }}
+      />
+      <Tabs.Screen
         name="codes"
         options={{
           title: "Codes VIP",
@@ -36,16 +43,9 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="partenaire"
+        name="compte"
         options={{
-          title: "Partenaire",
-          tabBarIcon: ({ color, size }) => <Ionicons name="rocket" size={size} color={color} />,
-        }}
-      />
-      <Tabs.Screen
-        name="agent"
-        options={{
-          title: "Espace Agent",
+          title: "Compte",
           tabBarIcon: ({ color, size }) => <Ionicons name="person-circle" size={size} color={color} />,
         }}
       />

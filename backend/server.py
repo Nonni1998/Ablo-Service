@@ -55,12 +55,14 @@ class PromoCode(BaseModel):
     label: str
     description: str
 
-class AgentRegister(BaseModel):
+class UserRegister(BaseModel):
     nom: str
     email: str
     password: str
+    role: str = "client"  # "client" or "agent"
+    telephone: Optional[str] = None
 
-class AgentLogin(BaseModel):
+class UserLogin(BaseModel):
     email: str
     password: str
 
@@ -69,6 +71,25 @@ class Token(BaseModel):
     token_type: str = "bearer"
     nom: str
     email: str
+    role: str
+
+class RechargeCreate(BaseModel):
+    bet_id: str
+    amount: float
+    note: Optional[str] = None
+
+class Recharge(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    client_id: str
+    client_nom: str
+    client_email: str
+    bet_id: str
+    amount: float
+    status: str = "en_attente"  # en_attente | validee | rejetee
+    note: Optional[str] = None
+    agent_email: Optional[str] = None
+    created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    updated_at: Optional[str] = None
 
 
 # ----------------------- Helpers -----------------------
@@ -84,7 +105,7 @@ def create_access_token(data: dict) -> str:
     to_encode.update({"exp": expire})
     return jwt.encode(to_encode, JWT_SECRET, algorithm=JWT_ALGORITHM)
 
-async def get_current_agent(token: str = Depends(oauth2_scheme)):
+async def get_current_user(token: str = Depends(oauth2_scheme)):
     cred_exc = HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Identifiants invalides")
     try:
         payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
@@ -93,10 +114,15 @@ async def get_current_agent(token: str = Depends(oauth2_scheme)):
             raise cred_exc
     except jwt.PyJWTError:
         raise cred_exc
-    agent = await db.agents.find_one({"email": email})
-    if agent is None:
+    user = await db.agents.find_one({"email": email})
+    if user is None:
         raise cred_exc
-    return agent
+    return user
+
+async def require_agent(current=Depends(get_current_user)):
+    if current.get("role") not in ("agent", "admin"):
+        raise HTTPException(status_code=403, detail="Accès réservé aux agents")
+    return current
 
 
 # ----------------------- Routes -----------------------
@@ -119,52 +145,106 @@ async def get_promo_codes():
 
 # Auth
 @api_router.post("/auth/register", response_model=Token)
-async def register(payload: AgentRegister):
+async def register(payload: UserRegister):
     existing = await db.agents.find_one({"email": payload.email.lower()})
     if existing:
         raise HTTPException(status_code=400, detail="Cet email est déjà utilisé")
-    agent = {
+    role = payload.role if payload.role in ("client", "agent") else "client"
+    user = {
         "id": str(uuid.uuid4()),
         "nom": payload.nom,
         "email": payload.email.lower(),
         "password": hash_password(payload.password),
-        "role": "agent",
+        "role": role,
+        "telephone": payload.telephone,
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
-    await db.agents.insert_one(agent)
-    token = create_access_token({"sub": agent["email"]})
-    return Token(access_token=token, nom=agent["nom"], email=agent["email"])
+    await db.agents.insert_one(user)
+    token = create_access_token({"sub": user["email"]})
+    return Token(access_token=token, nom=user["nom"], email=user["email"], role=role)
 
 @api_router.post("/auth/login", response_model=Token)
-async def login(payload: AgentLogin):
-    agent = await db.agents.find_one({"email": payload.email.lower()})
-    if not agent or not verify_password(payload.password, agent["password"]):
+async def login(payload: UserLogin):
+    user = await db.agents.find_one({"email": payload.email.lower()})
+    if not user or not verify_password(payload.password, user["password"]):
         raise HTTPException(status_code=401, detail="Email ou mot de passe incorrect")
-    token = create_access_token({"sub": agent["email"]})
-    return Token(access_token=token, nom=agent.get("nom", "Agent"), email=agent["email"])
+    token = create_access_token({"sub": user["email"]})
+    return Token(access_token=token, nom=user.get("nom", "Utilisateur"), email=user["email"], role=user.get("role", "client"))
 
 @api_router.get("/auth/me")
-async def me(current=Depends(get_current_agent)):
-    return {"nom": current.get("nom"), "email": current.get("email"), "role": current.get("role")}
+async def me(current=Depends(get_current_user)):
+    return {"nom": current.get("nom"), "email": current.get("email"), "role": current.get("role"), "telephone": current.get("telephone")}
 
-# Protected: agent dashboard
+# ---- Recharges ----
+@api_router.post("/recharges", response_model=Recharge)
+async def create_recharge(payload: RechargeCreate, current=Depends(get_current_user)):
+    if payload.amount <= 0:
+        raise HTTPException(status_code=400, detail="Le montant doit être positif")
+    rec = Recharge(
+        client_id=current.get("id", ""),
+        client_nom=current.get("nom", ""),
+        client_email=current.get("email", ""),
+        bet_id=payload.bet_id.strip(),
+        amount=float(payload.amount),
+        note=payload.note,
+    )
+    await db.recharges.insert_one(rec.dict())
+    return rec
+
+@api_router.get("/recharges/mine", response_model=List[Recharge])
+async def my_recharges(current=Depends(get_current_user)):
+    docs = await db.recharges.find({"client_email": current.get("email")}).sort("created_at", -1).to_list(1000)
+    return [Recharge(**{k: v for k, v in d.items() if k != "_id"}) for d in docs]
+
+@api_router.get("/recharges", response_model=List[Recharge])
+async def all_recharges(status_filter: Optional[str] = None, current=Depends(require_agent)):
+    query = {"status": status_filter} if status_filter else {}
+    docs = await db.recharges.find(query).sort("created_at", -1).to_list(2000)
+    return [Recharge(**{k: v for k, v in d.items() if k != "_id"}) for d in docs]
+
+@api_router.post("/recharges/{recharge_id}/validate", response_model=Recharge)
+async def validate_recharge(recharge_id: str, current=Depends(require_agent)):
+    doc = await db.recharges.find_one({"id": recharge_id})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Demande introuvable")
+    await db.recharges.update_one({"id": recharge_id}, {"$set": {
+        "status": "validee", "agent_email": current.get("email"),
+        "updated_at": datetime.now(timezone.utc).isoformat()}})
+    doc = await db.recharges.find_one({"id": recharge_id})
+    return Recharge(**{k: v for k, v in doc.items() if k != "_id"})
+
+@api_router.post("/recharges/{recharge_id}/reject", response_model=Recharge)
+async def reject_recharge(recharge_id: str, current=Depends(require_agent)):
+    doc = await db.recharges.find_one({"id": recharge_id})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Demande introuvable")
+    await db.recharges.update_one({"id": recharge_id}, {"$set": {
+        "status": "rejetee", "agent_email": current.get("email"),
+        "updated_at": datetime.now(timezone.utc).isoformat()}})
+    doc = await db.recharges.find_one({"id": recharge_id})
+    return Recharge(**{k: v for k, v in doc.items() if k != "_id"})
+
+# Public: capture prospect (lead)
 @api_router.get("/agent/leads", response_model=List[Lead])
-async def agent_leads(current=Depends(get_current_agent)):
+async def agent_leads(current=Depends(require_agent)):
     docs = await db.leads.find().sort("created_at", -1).to_list(1000)
     return [Lead(**{k: v for k, v in d.items() if k != "_id"}) for d in docs]
 
 @api_router.get("/agent/stats")
-async def agent_stats(current=Depends(get_current_agent)):
-    total = await db.leads.count_documents({})
+async def agent_stats(current=Depends(require_agent)):
+    docs = await db.recharges.find().to_list(5000)
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    docs = await db.leads.find().to_list(5000)
-    today_count = sum(1 for d in docs if str(d.get("created_at", "")).startswith(today))
-    # breakdown by service
-    services = {}
-    for d in docs:
-        s = d.get("service", "Autre")
-        services[s] = services.get(s, 0) + 1
-    return {"total": total, "today": today_count, "services": services}
+    pending = sum(1 for d in docs if d.get("status") == "en_attente")
+    validated = [d for d in docs if d.get("status") == "validee"]
+    caisse = sum(float(d.get("amount", 0)) for d in validated)
+    today_amount = sum(float(d.get("amount", 0)) for d in validated if str(d.get("updated_at") or "").startswith(today))
+    return {
+        "total": len(docs),
+        "pending": pending,
+        "validated": len(validated),
+        "caisse": caisse,
+        "today_amount": today_amount,
+    }
 
 
 app.include_router(api_router)
@@ -183,7 +263,7 @@ logger = logging.getLogger(__name__)
 
 @app.on_event("startup")
 async def seed_data():
-    # Seed admin agent
+    # Seed admin/agent account
     admin_email = "admin@ablo.com"
     if not await db.agents.find_one({"email": admin_email}):
         await db.agents.insert_one({
@@ -191,10 +271,24 @@ async def seed_data():
             "nom": "Admin Ablo",
             "email": admin_email,
             "password": hash_password("Admin1xbet!"),
-            "role": "admin",
+            "role": "agent",
             "created_at": datetime.now(timezone.utc).isoformat(),
         })
         logger.info("Admin agent seeded.")
+    else:
+        await db.agents.update_one({"email": admin_email}, {"$set": {"role": "agent"}})
+    # Seed demo client account
+    client_email = "client@ablo.com"
+    if not await db.agents.find_one({"email": client_email}):
+        await db.agents.insert_one({
+            "id": str(uuid.uuid4()),
+            "nom": "Client Demo",
+            "email": client_email,
+            "password": hash_password("Client1xbet!"),
+            "role": "client",
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        })
+        logger.info("Demo client seeded.")
     # Seed promo codes
     if await db.promo_codes.count_documents({}) == 0:
         await db.promo_codes.insert_many([

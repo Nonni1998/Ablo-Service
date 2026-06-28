@@ -40,6 +40,10 @@ export const fonts = {
   bodySemi: "Jakarta-SemiBold",
 };
 
+export function formatFCFA(n: number): string {
+  return `${Math.round(n).toLocaleString("fr-FR")} FCFA`;
+}
+
 // Contact details from the poster (Burkina Faso +226)
 export const contact = {
   whatsapp: "22654123381",

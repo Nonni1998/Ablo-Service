@@ -6,6 +6,7 @@ import {
   Linking,
   Platform,
   Pressable,
+  Modal,
   RefreshControl,
   ScrollView,
   Share,
@@ -17,6 +18,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
+import * as ImagePicker from "expo-image-picker";
+import { Image } from "expo-image";
 import { BarChart } from "react-native-gifted-charts";
 import { api } from "@/src/api";
 import { useAuth } from "@/src/auth";
@@ -31,6 +34,9 @@ type Recharge = {
   amount: number;
   status: string;
   note?: string;
+  payment_method?: string;
+  transaction_number?: string;
+  proof_image?: string;
   created_at: string;
 };
 
@@ -91,7 +97,8 @@ export default function RechargeScreen() {
 function ClientRecharge({ insets, userName }: { insets: any; userName: string }) {
   const [betId, setBetId] = useState("");
   const [amount, setAmount] = useState("");
-  const [note, setNote] = useState("");
+  const [txNumber, setTxNumber] = useState("");
+  const [proof, setProof] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [list, setList] = useState<Recharge[]>([]);
@@ -133,18 +140,57 @@ function ClientRecharge({ insets, userName }: { insets: any; userName: string })
     }
     setSubmitting(true);
     try {
-      await api.createRecharge({ bet_id: betId.trim(), amount: amt, note: note.trim() || undefined });
+      await api.createRecharge({
+        bet_id: betId.trim(),
+        amount: amt,
+        payment_method: "Orange Money",
+        transaction_number: txNumber.trim() || undefined,
+        proof_image: proof || undefined,
+      });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       showToast("Demande envoyée ! En attente de validation.");
       setBetId("");
       setAmount("");
-      setNote("");
+      setTxNumber("");
+      setProof(null);
       await load();
     } catch (err: any) {
       showToast(err.message || "Échec de l'envoi", "error");
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const pickProof = async () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const perm = await ImagePicker.getMediaLibraryPermissionsAsync();
+    let status = perm.status;
+    if (status !== "granted") {
+      if (perm.canAskAgain) {
+        const req = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        status = req.status;
+      }
+      if (status !== "granted") {
+        showToast("Autorisez l'accès aux photos dans les réglages.", "error");
+        return;
+      }
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      quality: 0.5,
+      base64: true,
+    });
+    if (!result.canceled && result.assets?.[0]?.base64) {
+      const a = result.assets[0];
+      setProof(`data:${a.mimeType || "image/jpeg"};base64,${a.base64}`);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    }
+  };
+
+  const copyNumber = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const msg = `Bonjour ABLO SERVICE, j'ai effectué un dépôt Orange Money au ${contact.orangeMoney}. ID 1xBet: ${betId || "—"}, Montant: ${amount || "—"} FCFA.`;
+    Linking.openURL(`https://wa.me/${contact.whatsapp}?text=${encodeURIComponent(msg)}`);
   };
 
   const notifyAgent = (r?: { bet_id: string; amount: number }) => {
@@ -227,36 +273,79 @@ function ClientRecharge({ insets, userName }: { insets: any; userName: string })
             />
             {errors.amount && <Text style={styles.errorText}>{errors.amount}</Text>}
 
-            <Text style={styles.label}>Méthode / Référence (optionnel)</Text>
+            {/* Orange Money payment block */}
+            <View style={styles.omCard}>
+              <View style={styles.omHeader}>
+                <View style={styles.omLogo}>
+                  <Ionicons name="phone-portrait" size={18} color="#FFFFFF" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.omTitle}>Orange Money</Text>
+                  <Text style={styles.omSub}>Méthode de paiement</Text>
+                </View>
+              </View>
+              <View style={styles.omNumberRow}>
+                <View>
+                  <Text style={styles.omNumberLabel}>Numéro de dépôt</Text>
+                  <Text style={styles.omNumber} testID="om-deposit-number">{contact.orangeMoney}</Text>
+                </View>
+                <Pressable style={styles.omPayBtn} onPress={copyNumber} testID="pay-orange-money-button">
+                  <Ionicons name="logo-whatsapp" size={16} color="#FFFFFF" />
+                  <Text style={styles.omPayText}>Payer</Text>
+                </Pressable>
+              </View>
+              <Text style={styles.omInstruction}>
+                Pour finaliser votre recharge, veuillez effectuer un dépôt Orange Money au numéro {contact.orangeMoney}.
+                Une fois le paiement effectué, envoyez la confirmation de votre transaction (numéro ou capture) afin que
+                votre recharge soit validée.
+              </Text>
+            </View>
+
+            <Text style={styles.label}>Numéro de transaction (optionnel)</Text>
             <TextInput
               style={styles.input}
-              placeholder="Ex : Orange Money, réf. paiement…"
+              placeholder="Ex : MP240628.1234.A56789"
               placeholderTextColor={colors.onSurfaceTertiary}
-              value={note}
-              onChangeText={setNote}
-              testID="input-note"
+              autoCapitalize="characters"
+              value={txNumber}
+              onChangeText={setTxNumber}
+              testID="input-transaction"
             />
+
+            <Text style={styles.label}>Preuve de paiement (capture)</Text>
+            {proof ? (
+              <View style={styles.proofPreviewWrap}>
+                <Image source={{ uri: proof }} style={styles.proofPreview} contentFit="cover" />
+                <Pressable style={styles.proofRemove} onPress={() => setProof(null)} testID="remove-proof-button">
+                  <Ionicons name="close" size={16} color="#FFFFFF" />
+                </Pressable>
+              </View>
+            ) : (
+              <Pressable style={styles.proofBtn} onPress={pickProof} testID="pick-proof-button">
+                <Ionicons name="image" size={18} color={colors.brand} />
+                <Text style={styles.proofBtnText}>Ajouter une capture de paiement</Text>
+              </Pressable>
+            )}
 
             <View style={styles.infoBox}>
               <Ionicons name="information-circle" size={18} color={colors.brand} />
               <Text style={styles.infoText}>
-                Envoyez le montant à l’agent (WhatsApp), puis soumettez votre demande. L’agent la validera après
-                réception.
+                Votre recharge restera en attente jusqu’à la vérification et la validation du paiement par l’administrateur.
               </Text>
             </View>
 
             <Pressable
-              style={[styles.submit, submitting && { opacity: 0.7 }]}
+              style={[styles.submit, styles.omSubmit, submitting && { opacity: 0.7 }]}
               onPress={submit}
               disabled={submitting}
               testID="submit-recharge-button"
             >
               {submitting ? (
-                <ActivityIndicator color={colors.onBrand} />
+                <ActivityIndicator color="#FFFFFF" />
               ) : (
                 <>
-                  <Ionicons name="wallet" size={18} color={colors.onBrand} />
-                  <Text style={styles.submitText}>Demander la recharge</Text>
+                  <Ionicons name="checkmark-circle" size={18} color="#FFFFFF" />
+                  <Text style={[styles.submitText, { color: "#FFFFFF" }]}>Payer avec Orange Money</Text>
                 </>
               )}
             </Pressable>
@@ -314,6 +403,7 @@ function AgentRecharge({ insets }: { insets: any }) {
   const [loadingData, setLoadingData] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [actioningId, setActioningId] = useState<string | null>(null);
+  const [viewProof, setViewProof] = useState<string | null>(null);
   const [toast, setToast] = useState({ visible: false, msg: "", type: "success" as "success" | "error" });
 
   const FILTERS = [
@@ -463,7 +553,19 @@ function AgentRecharge({ insets }: { insets: any }) {
               <View style={{ flex: 1 }}>
                 <Text style={styles.agentClient}>{r.client_nom}</Text>
                 <Text style={styles.recMeta}>ID 1xBet : {r.bet_id}</Text>
-                {!!r.note && <Text style={styles.recNote}>{r.note}</Text>}
+                <View style={styles.omTag}>
+                  <Ionicons name="phone-portrait" size={11} color={colors.brand} />
+                  <Text style={styles.omTagText}>{r.payment_method || "Orange Money"}</Text>
+                </View>
+                {!!r.transaction_number && (
+                  <Text style={styles.recMeta}>N° transaction : {r.transaction_number}</Text>
+                )}
+                {!!r.proof_image && (
+                  <Pressable style={styles.proofLink} onPress={() => setViewProof(r.proof_image!)} testID={`view-proof-${r.id}`}>
+                    <Ionicons name="image" size={14} color={colors.brand} />
+                    <Text style={styles.proofLinkText}>Voir la preuve</Text>
+                  </Pressable>
+                )}
               </View>
               <View style={{ alignItems: "flex-end" }}>
                 <Text style={styles.recAmount}>{formatFCFA(r.amount)}</Text>
@@ -501,6 +603,15 @@ function AgentRecharge({ insets }: { insets: any }) {
           </View>
         ))}
       </ScrollView>
+
+      <Modal visible={!!viewProof} transparent animationType="fade" onRequestClose={() => setViewProof(null)}>
+        <View style={styles.proofModalBg}>
+          <Pressable style={styles.proofModalClose} onPress={() => setViewProof(null)} testID="close-proof-modal">
+            <Ionicons name="close" size={26} color="#FFFFFF" />
+          </Pressable>
+          {!!viewProof && <Image source={{ uri: viewProof }} style={styles.proofModalImg} contentFit="contain" />}
+        </View>
+      </Modal>
 
       <Toast visible={toast.visible} message={toast.msg} type={toast.type} />
     </View>
@@ -563,6 +674,35 @@ const styles = StyleSheet.create({
     backgroundColor: colors.whatsapp, paddingVertical: spacing.md, borderRadius: radius.pill, marginTop: spacing.md,
   },
   waBtnText: { color: "#FFFFFF", fontFamily: fonts.bodySemi, fontSize: 14 },
+
+  omCard: {
+    backgroundColor: "rgba(255,121,0,0.08)", borderRadius: radius.lg, borderWidth: 1, borderColor: "#FF7900",
+    padding: spacing.lg, marginTop: spacing.lg,
+  },
+  omHeader: { flexDirection: "row", alignItems: "center", gap: spacing.md, marginBottom: spacing.md },
+  omLogo: { width: 36, height: 36, borderRadius: radius.sm, backgroundColor: "#FF7900", alignItems: "center", justifyContent: "center" },
+  omTitle: { color: colors.onSurface, fontFamily: fonts.bodySemi, fontSize: 16 },
+  omSub: { color: colors.onSurfaceTertiary, fontFamily: fonts.body, fontSize: 12 },
+  omNumberRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: colors.surface, borderRadius: radius.md, padding: spacing.md },
+  omNumberLabel: { color: colors.onSurfaceTertiary, fontFamily: fonts.body, fontSize: 11 },
+  omNumber: { color: colors.onSurface, fontFamily: fonts.display, fontSize: 24, letterSpacing: 1 },
+  omPayBtn: { flexDirection: "row", alignItems: "center", gap: spacing.xs, backgroundColor: colors.whatsapp, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, borderRadius: radius.pill },
+  omPayText: { color: "#FFFFFF", fontFamily: fonts.bodySemi, fontSize: 13 },
+  omInstruction: { color: colors.onSurfaceSecondary, fontFamily: fonts.body, fontSize: 12, lineHeight: 18, marginTop: spacing.md },
+  omTag: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", backgroundColor: "rgba(255,121,0,0.12)", borderRadius: radius.sm, paddingHorizontal: spacing.sm, paddingVertical: 2, marginTop: spacing.xs },
+  omTagText: { color: colors.brand, fontFamily: fonts.bodySemi, fontSize: 11 },
+  omSubmit: { backgroundColor: "#FF7900" },
+
+  proofBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.sm, borderWidth: 1.5, borderColor: colors.brand, borderStyle: "dashed", borderRadius: radius.md, paddingVertical: spacing.md },
+  proofBtnText: { color: colors.brand, fontFamily: fonts.bodySemi, fontSize: 14 },
+  proofPreviewWrap: { position: "relative" },
+  proofPreview: { width: "100%", height: 180, borderRadius: radius.md, backgroundColor: colors.surface },
+  proofRemove: { position: "absolute", top: spacing.sm, right: spacing.sm, width: 30, height: 30, borderRadius: 15, backgroundColor: "rgba(0,0,0,0.6)", alignItems: "center", justifyContent: "center" },
+  proofLink: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: spacing.xs },
+  proofLinkText: { color: colors.brand, fontFamily: fonts.bodySemi, fontSize: 12 },
+  proofModalBg: { flex: 1, backgroundColor: "rgba(0,0,0,0.92)", alignItems: "center", justifyContent: "center" },
+  proofModalClose: { position: "absolute", top: 50, right: 20, zIndex: 2, width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  proofModalImg: { width: "92%", height: "80%" },
 
   listTitle: { color: colors.onSurface, fontFamily: fonts.bodySemi, fontSize: 18, marginBottom: spacing.md },
   empty: { alignItems: "center", paddingVertical: spacing.xxl, gap: spacing.sm },

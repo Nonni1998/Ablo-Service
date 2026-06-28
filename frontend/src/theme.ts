@@ -51,4 +51,5 @@ export const contact = {
   phone: "22653968445",
   phoneDisplay: "53 96 84 45",
   location: "Marché de Béguédo",
+  orangeMoney: "54123381",
 };

@@ -49,7 +49,7 @@ export const api = {
     request("/auth/login", { method: "POST", body: JSON.stringify(body) }),
   me: () => request("/auth/me", {}, true),
   // Recharges
-  createRecharge: (body: { bet_id: string; amount: number; note?: string }) =>
+  createRecharge: (body: { bet_id: string; amount: number; note?: string; payment_method?: string; transaction_number?: string; proof_image?: string }) =>
     request("/recharges", { method: "POST", body: JSON.stringify(body) }, true),
   myRecharges: () => request("/recharges/mine", {}, true),
   allRecharges: (statusFilter?: string) =>

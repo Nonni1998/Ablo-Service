@@ -161,6 +161,9 @@ class RechargeCreate(BaseModel):
     bet_id: str
     amount: float
     note: Optional[str] = None
+    payment_method: Optional[str] = "Orange Money"
+    transaction_number: Optional[str] = None
+    proof_image: Optional[str] = None  # base64 data URI
 
 class Recharge(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
@@ -171,6 +174,9 @@ class Recharge(BaseModel):
     amount: float
     status: str = "en_attente"  # en_attente | validee | rejetee
     note: Optional[str] = None
+    payment_method: Optional[str] = "Orange Money"
+    transaction_number: Optional[str] = None
+    proof_image: Optional[str] = None
     agent_email: Optional[str] = None
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     updated_at: Optional[str] = None
@@ -271,6 +277,9 @@ async def create_recharge(payload: RechargeCreate, background_tasks: BackgroundT
         bet_id=payload.bet_id.strip(),
         amount=float(payload.amount),
         note=payload.note,
+        payment_method=payload.payment_method or "Orange Money",
+        transaction_number=payload.transaction_number,
+        proof_image=payload.proof_image,
     )
     await db.recharges.insert_one(rec.dict())
     background_tasks.add_task(

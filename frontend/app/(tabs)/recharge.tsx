@@ -17,6 +17,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
+import { BarChart } from "react-native-gifted-charts";
 import { api } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { colors, contact, fonts, formatFCFA, radius, spacing } from "@/src/theme";
@@ -307,6 +308,7 @@ function ClientRecharge({ insets, userName }: { insets: any; userName: string })
 /* ---------------- AGENT ---------------- */
 function AgentRecharge({ insets }: { insets: any }) {
   const [stats, setStats] = useState<{ total: number; pending: number; validated: number; caisse: number; today_amount: number } | null>(null);
+  const [chart, setChart] = useState<{ label: string; value: number }[]>([]);
   const [list, setList] = useState<Recharge[]>([]);
   const [filter, setFilter] = useState<string>("en_attente");
   const [loadingData, setLoadingData] = useState(true);
@@ -328,9 +330,10 @@ function AgentRecharge({ insets }: { insets: any }) {
 
   const load = useCallback(async (f: string) => {
     try {
-      const [s, l] = await Promise.all([api.agentStats(), api.allRecharges(f || undefined)]);
+      const [s, l, c] = await Promise.all([api.agentStats(), api.allRecharges(f || undefined), api.agentChart()]);
       setStats(s);
       setList(l);
+      setChart(c);
     } catch {
       /* noop */
     } finally {
@@ -402,6 +405,26 @@ function AgentRecharge({ insets }: { insets: any }) {
             <Text style={styles.statValue}>{stats?.total ?? 0}</Text>
             <Text style={styles.statLabel}>Total</Text>
           </View>
+        </View>
+
+        {/* Chart */}
+        <View style={styles.chartCard}>
+          <Text style={styles.chartTitle}>Recharges validées · 7 derniers jours</Text>
+          <BarChart
+            data={chart.map((c) => ({ value: c.value, label: c.label, frontColor: colors.brand }))}
+            barWidth={16}
+            spacing={18}
+            initialSpacing={14}
+            roundedTop
+            hideRules
+            xAxisThickness={0}
+            yAxisThickness={0}
+            hideYAxisText
+            noOfSections={3}
+            xAxisLabelTextStyle={{ color: colors.onSurfaceTertiary, fontSize: 11, fontFamily: fonts.body }}
+            height={110}
+            isAnimated
+          />
         </View>
 
         {/* Filters */}
@@ -571,6 +594,8 @@ const styles = StyleSheet.create({
   caisseValue: { color: colors.onSurface, fontFamily: fonts.display, fontSize: 38, marginTop: spacing.xs },
   caisseToday: { color: colors.onSurfaceTertiary, fontFamily: fonts.body, fontSize: 13, marginTop: spacing.xs },
   statsRow: { flexDirection: "row", gap: spacing.sm, marginBottom: spacing.lg },
+  chartCard: { backgroundColor: colors.surfaceSecondary, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: spacing.lg, marginBottom: spacing.lg },
+  chartTitle: { color: colors.onSurfaceSecondary, fontFamily: fonts.bodySemi, fontSize: 13, marginBottom: spacing.lg },
   statCard: { flex: 1, backgroundColor: colors.surfaceSecondary, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: spacing.md, alignItems: "center" },
   statValue: { color: colors.onSurface, fontFamily: fonts.display, fontSize: 26 },
   statLabel: { color: colors.onSurfaceTertiary, fontFamily: fonts.body, fontSize: 11, marginTop: 2 },

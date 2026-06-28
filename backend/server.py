@@ -341,6 +341,25 @@ async def agent_stats(current=Depends(require_agent)):
         "today_amount": today_amount,
     }
 
+@api_router.get("/agent/chart")
+async def agent_chart(current=Depends(require_agent)):
+    """Validated recharge amounts for the last 7 days."""
+    docs = await db.recharges.find({"status": "validee"}).to_list(5000)
+    from datetime import date as _date
+    today = datetime.now(timezone.utc).date()
+    jours = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"]
+    result = []
+    for i in range(6, -1, -1):
+        d = today - timedelta(days=i)
+        key = d.isoformat()
+        total = sum(
+            float(x.get("amount", 0))
+            for x in docs
+            if str(x.get("updated_at") or "").startswith(key)
+        )
+        result.append({"label": jours[d.weekday()], "value": total})
+    return result
+
 
 app.include_router(api_router)
 

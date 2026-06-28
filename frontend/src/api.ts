@@ -58,4 +58,5 @@ export const api = {
   rejectRecharge: (id: string) => request(`/recharges/${id}/reject`, { method: "POST" }, true),
   agentLeads: () => request("/agent/leads", {}, true),
   agentStats: () => request("/agent/stats", {}, true),
+  agentChart: () => request("/agent/chart", {}, true),
 };

@@ -8,6 +8,7 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -153,6 +154,28 @@ function ClientRecharge({ insets, userName }: { insets: any; userName: string })
     Linking.openURL(`https://wa.me/${contact.whatsapp}?text=${encodeURIComponent(msg)}`);
   };
 
+  const shareReceipt = async (r: Recharge) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const ref = r.id.slice(0, 8).toUpperCase();
+    const receipt =
+      `🧾 REÇU DE RECHARGE — ABLO SERVICE\n` +
+      `Partenaire officiel 1xBet\n` +
+      `────────────────────────\n` +
+      `Client    : ${r.client_nom}\n` +
+      `ID 1xBet  : ${r.bet_id}\n` +
+      `Montant   : ${formatFCFA(r.amount)}\n` +
+      `Statut    : Validée ✅\n` +
+      `Référence : ${ref}\n` +
+      `Date      : ${formatDate(r.created_at)}\n` +
+      `────────────────────────\n` +
+      `Merci de votre confiance ! 🎉`;
+    try {
+      await Share.share({ message: receipt });
+    } catch {
+      /* user dismissed */
+    }
+  };
+
   return (
     <View style={styles.container}>
       <View style={[styles.header, { paddingTop: insets.top + spacing.md }]}>
@@ -254,11 +277,23 @@ function ClientRecharge({ insets, userName }: { insets: any; userName: string })
           )}
           {list.map((r) => (
             <View key={r.id} style={styles.recCard} testID={`my-recharge-${r.id}`}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.recAmount}>{formatFCFA(r.amount)}</Text>
-                <Text style={styles.recMeta}>ID {r.bet_id} · {formatDate(r.created_at)}</Text>
+              <View style={styles.recCardRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.recAmount}>{formatFCFA(r.amount)}</Text>
+                  <Text style={styles.recMeta}>ID {r.bet_id} · {formatDate(r.created_at)}</Text>
+                </View>
+                <StatusBadge status={r.status} />
               </View>
-              <StatusBadge status={r.status} />
+              {r.status === "validee" && (
+                <Pressable
+                  style={styles.receiptBtn}
+                  onPress={() => shareReceipt(r)}
+                  testID={`share-receipt-${r.id}`}
+                >
+                  <Ionicons name="share-social" size={16} color={colors.brand} />
+                  <Text style={styles.receiptBtnText}>Partager le reçu</Text>
+                </Pressable>
+              )}
             </View>
           ))}
         </ScrollView>
@@ -511,9 +546,16 @@ const styles = StyleSheet.create({
   emptyText: { color: colors.onSurfaceTertiary, fontFamily: fonts.body, fontSize: 14, textAlign: "center" },
 
   recCard: {
-    flexDirection: "row", alignItems: "center", backgroundColor: colors.surfaceSecondary, borderRadius: radius.md,
+    backgroundColor: colors.surfaceSecondary, borderRadius: radius.md,
     borderWidth: 1, borderColor: colors.border, padding: spacing.lg, marginBottom: spacing.sm,
   },
+  recCardRow: { flexDirection: "row", alignItems: "center" },
+  receiptBtn: {
+    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.sm,
+    marginTop: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.pill,
+    borderWidth: 1, borderColor: colors.brand,
+  },
+  receiptBtnText: { color: colors.brand, fontFamily: fonts.bodySemi, fontSize: 13 },
   recAmount: { color: colors.onSurface, fontFamily: fonts.bodySemi, fontSize: 17 },
   recMeta: { color: colors.onSurfaceTertiary, fontFamily: fonts.body, fontSize: 12, marginTop: 2 },
   recNote: { color: colors.onSurfaceTertiary, fontFamily: fonts.body, fontSize: 12, marginTop: 2, fontStyle: "italic" },

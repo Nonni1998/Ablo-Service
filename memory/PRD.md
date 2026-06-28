@@ -31,5 +31,16 @@
 - P2 : Secret JWT >= 32 octets en prod ; remplacer shadow* par boxShadow (RN-web).
 - P2 : Notifications par email à l'agent lors d'un nouveau prospect (Resend).
 
+## Implémenté (2026-06-27 → 2026-06-28)
+- Vitrine (Accueil + Codes VIP) + logo Ablo Service (badge + icône app).
+- App de recharge 1xBet : rôles Client / Agent (JWT).
+- Client : demande de recharge (ID 1xBet + montant) → statut en_attente, historique, bouton WhatsApp.
+- Agent : caisse (FCFA), filtres statut, validation/rejet, stats. Endpoints agent protégés (403 pour clients).
+- Onglets : Accueil, Recharge (adaptatif), Codes VIP, Compte (connexion/inscription + profil). Partenaire = écran stack.
+- Notifications email agent via SendGrid (BackgroundTasks, fail-safe) à chaque nouvelle recharge.
+
+## Action requise (SendGrid)
+- L'expéditeur `abdoulayenonni655@gmail.com` doit être vérifié dans SendGrid (Settings → Sender Authentication → Single Sender Verification) sinon erreur 403 "verified Sender Identity". Le code fonctionne dès la vérification faite.
+
 ## Prochaines actions
 - Ajouter écrans détail services + suivi de statut des prospects.

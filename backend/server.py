@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter, Depends, HTTPException, status
+from fastapi import FastAPI, APIRouter, Depends, HTTPException, status, BackgroundTasks
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -29,6 +29,50 @@ ACCESS_TOKEN_EXPIRE_MINUTES = int(os.environ.get('ACCESS_TOKEN_EXPIRE_MINUTES', 
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
+
+# SendGrid email config
+from sendgrid import SendGridAPIClient
+from sendgrid.helpers.mail import Mail
+
+SENDGRID_API_KEY = os.environ.get("SENDGRID_API_KEY", "")
+SENDER_EMAIL = os.environ.get("SENDER_EMAIL", "")
+AGENT_NOTIFY_EMAIL = os.environ.get("AGENT_NOTIFY_EMAIL", "")
+
+
+def send_recharge_notification(client_nom: str, bet_id: str, amount: float, note: str = ""):
+    """Send an email to the agent when a new recharge request is created. Fail-safe."""
+    if not (SENDGRID_API_KEY and SENDER_EMAIL and AGENT_NOTIFY_EMAIL):
+        return
+    try:
+        html = f"""
+        <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden">
+          <div style="background:#050A15;padding:20px 24px">
+            <h2 style="color:#D4AF37;margin:0">ABLO SERVICE</h2>
+            <p style="color:#CBD5E1;margin:4px 0 0">Nouvelle demande de recharge 1xBet</p>
+          </div>
+          <div style="padding:24px">
+            <p style="font-size:15px;color:#0F172A">Une nouvelle demande de recharge vient d'être soumise :</p>
+            <table style="width:100%;border-collapse:collapse;font-size:15px;color:#0F172A">
+              <tr><td style="padding:8px 0;color:#64748B">Client</td><td style="padding:8px 0;font-weight:bold">{client_nom}</td></tr>
+              <tr><td style="padding:8px 0;color:#64748B">ID 1xBet</td><td style="padding:8px 0;font-weight:bold">{bet_id}</td></tr>
+              <tr><td style="padding:8px 0;color:#64748B">Montant</td><td style="padding:8px 0;font-weight:bold">{int(amount):,} FCFA</td></tr>
+              <tr><td style="padding:8px 0;color:#64748B">Méthode/Réf.</td><td style="padding:8px 0">{note or '—'}</td></tr>
+            </table>
+            <p style="font-size:13px;color:#64748B;margin-top:20px">Connectez-vous à l'app ABLO SERVICE pour valider ou rejeter cette demande.</p>
+          </div>
+        </div>
+        """
+        message = Mail(
+            from_email=SENDER_EMAIL,
+            to_emails=AGENT_NOTIFY_EMAIL,
+            subject=f"Nouvelle recharge : {client_nom} — {int(amount):,} FCFA",
+            html_content=html,
+        )
+        sg = SendGridAPIClient(SENDGRID_API_KEY)
+        sg.send(message)
+        logger.info("Recharge notification email sent.")
+    except Exception as e:
+        logger.error(f"Failed to send recharge email: {e}")
 
 app = FastAPI()
 api_router = APIRouter(prefix="/api")
@@ -177,7 +221,7 @@ async def me(current=Depends(get_current_user)):
 
 # ---- Recharges ----
 @api_router.post("/recharges", response_model=Recharge)
-async def create_recharge(payload: RechargeCreate, current=Depends(get_current_user)):
+async def create_recharge(payload: RechargeCreate, background_tasks: BackgroundTasks, current=Depends(get_current_user)):
     if payload.amount <= 0:
         raise HTTPException(status_code=400, detail="Le montant doit être positif")
     rec = Recharge(
@@ -189,6 +233,9 @@ async def create_recharge(payload: RechargeCreate, current=Depends(get_current_u
         note=payload.note,
     )
     await db.recharges.insert_one(rec.dict())
+    background_tasks.add_task(
+        send_recharge_notification, rec.client_nom, rec.bet_id, rec.amount, rec.note or ""
+    )
     return rec
 
 @api_router.get("/recharges/mine", response_model=List[Recharge])

@@ -43,4 +43,8 @@
 - L'expéditeur `abdoulayenonni655@gmail.com` doit être vérifié dans SendGrid (Settings → Sender Authentication → Single Sender Verification) sinon erreur 403 "verified Sender Identity". Le code fonctionne dès la vérification faite.
 
 ## Prochaines actions
-- Ajouter écrans détail services + suivi de statut des prospects.
+- Tests automatisés : 27/27 backend OK + frontend validé (itération 2).
+- Reçu partageable client + parrainage (code NBASSE90) implémentés.
+- Graphique recharges 7 jours dans le tableau de bord agent.
+- À FAIRE (utilisateur) : vérifier l'expéditeur SendGrid pour activer les emails.
+- Backlog : statut "crédité" automatique, multi-agents/caisses séparées, export CSV.

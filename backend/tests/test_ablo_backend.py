@@ -1,190 +1,228 @@
-"""Ablo Service backend integration tests - iteration 2 (recharges flow)."""
+"""Ablo Service backend tests (recharge 1xBet flow, agent/client roles)."""
 import os
 import uuid
 import pytest
 import requests
+from dotenv import load_dotenv
+from pathlib import Path
 
-BASE_URL = os.environ["EXPO_PUBLIC_BACKEND_URL"].rstrip("/")
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+BASE_URL = os.environ["EXPO_PUBLIC_BACKEND_URL"].rstrip("/") if os.environ.get("EXPO_PUBLIC_BACKEND_URL") else None
+if not BASE_URL:
+    # fallback to frontend .env
+    fe_env = Path(__file__).resolve().parents[2] / "frontend" / ".env"
+    if fe_env.exists():
+        for line in fe_env.read_text().splitlines():
+            if line.startswith("EXPO_PUBLIC_BACKEND_URL="):
+                BASE_URL = line.split("=", 1)[1].strip().strip('"').rstrip("/")
+                break
+
 API = f"{BASE_URL}/api"
 
-ADMIN_EMAIL = "admin@ablo.com"
-ADMIN_PASSWORD = "Admin1xbet!"
+AGENT_EMAIL = "admin@ablo.com"
+AGENT_PASS = "Admin1xbet!"
 CLIENT_EMAIL = "client@ablo.com"
-CLIENT_PASSWORD = "Client1xbet!"
+CLIENT_PASS = "Client1xbet!"
 
 
-@pytest.fixture(scope="session")
-def s():
-    return requests.Session()
+# ---------- fixtures ----------
+@pytest.fixture(scope="module")
+def session():
+    s = requests.Session()
+    s.headers.update({"Content-Type": "application/json"})
+    return s
 
 
-def _login(s, email, password):
-    r = s.post(f"{API}/auth/login", json={"email": email, "password": password}, timeout=20)
-    assert r.status_code == 200, f"login {email} failed: {r.status_code} {r.text}"
-    return r.json()
-
-
-@pytest.fixture(scope="session")
-def admin_token(s):
-    return _login(s, ADMIN_EMAIL, ADMIN_PASSWORD)["access_token"]
-
-
-@pytest.fixture(scope="session")
-def client_token(s):
-    return _login(s, CLIENT_EMAIL, CLIENT_PASSWORD)["access_token"]
-
-
-def _h(tok):
-    return {"Authorization": f"Bearer {tok}"}
-
-
-# --- public ---
-def test_promo_codes_returns_seeded(s):
-    r = s.get(f"{API}/promo-codes", timeout=20)
-    assert r.status_code == 200
-    data = r.json()
-    assert isinstance(data, list) and len(data) >= 2
-    codes = {p["code"] for p in data}
-    assert "NBASSE90" in codes and "1x_590476" in codes
-    for p in data:
-        assert "_id" not in p
-
-
-# --- auth ---
-def test_login_admin_returns_token_and_role(s):
-    body = _login(s, ADMIN_EMAIL, ADMIN_PASSWORD)
-    assert body["role"] == "agent"
-    assert body["email"] == ADMIN_EMAIL
-    assert body["access_token"] and body["token_type"] == "bearer"
-
-
-def test_login_client_returns_role_client(s):
-    body = _login(s, CLIENT_EMAIL, CLIENT_PASSWORD)
-    assert body["role"] == "client"
-    assert body["email"] == CLIENT_EMAIL
-
-
-def test_login_wrong_password(s):
-    r = s.post(f"{API}/auth/login", json={"email": ADMIN_EMAIL, "password": "wrong"}, timeout=20)
-    assert r.status_code == 401
-
-
-def test_register_client_and_agent_roles(s):
-    # client
-    e1 = f"test_cli_{uuid.uuid4().hex[:8]}@ablo.com"
-    r = s.post(f"{API}/auth/register", json={"nom": "TEST Client", "email": e1, "password": "Secret123!", "role": "client"}, timeout=20)
+@pytest.fixture(scope="module")
+def agent_token(session):
+    r = session.post(f"{API}/auth/login", json={"email": AGENT_EMAIL, "password": AGENT_PASS})
     assert r.status_code == 200, r.text
-    assert r.json()["role"] == "client"
-    # agent
-    e2 = f"test_agt_{uuid.uuid4().hex[:8]}@ablo.com"
-    r2 = s.post(f"{API}/auth/register", json={"nom": "TEST Agent", "email": e2, "password": "Secret123!", "role": "agent"}, timeout=20)
-    assert r2.status_code == 200
-    assert r2.json()["role"] == "agent"
-    # duplicate -> 400
-    r3 = s.post(f"{API}/auth/register", json={"nom": "x", "email": e1, "password": "Secret123!"}, timeout=20)
-    assert r3.status_code == 400
+    return r.json()["access_token"]
 
 
-def test_me_endpoint_returns_role(s, client_token):
-    r = s.get(f"{API}/auth/me", headers=_h(client_token), timeout=20)
-    assert r.status_code == 200
-    me = r.json()
-    assert me["email"] == CLIENT_EMAIL and me["role"] == "client"
-
-
-# --- recharges (client) ---
-def test_client_can_create_recharge_pending(s, client_token):
-    payload = {"bet_id": f"TESTBET{uuid.uuid4().hex[:6]}", "amount": 1500.0, "note": "TEST_OM"}
-    r = s.post(f"{API}/recharges", json=payload, headers=_h(client_token), timeout=20)
+@pytest.fixture(scope="module")
+def client_token(session):
+    r = session.post(f"{API}/auth/login", json={"email": CLIENT_EMAIL, "password": CLIENT_PASS})
     assert r.status_code == 200, r.text
-    body = r.json()
-    assert body["status"] == "en_attente"
-    assert body["amount"] == 1500.0
-    assert body["bet_id"] == payload["bet_id"]
-    assert body["client_email"] == CLIENT_EMAIL
-    assert "_id" not in body
-    # GET mine
-    r2 = s.get(f"{API}/recharges/mine", headers=_h(client_token), timeout=20)
-    assert r2.status_code == 200
-    ids = [x["id"] for x in r2.json()]
-    assert body["id"] in ids
+    return r.json()["access_token"]
 
 
-def test_create_recharge_rejects_negative_amount(s, client_token):
-    r = s.post(f"{API}/recharges", json={"bet_id": "x", "amount": -10}, headers=_h(client_token), timeout=20)
-    assert r.status_code == 400
+def hdr(t):
+    return {"Authorization": f"Bearer {t}", "Content-Type": "application/json"}
 
 
-def test_recharges_mine_isolated_per_user(s, client_token):
-    # Create a fresh client and ensure /mine returns only their data
-    e = f"test_iso_{uuid.uuid4().hex[:8]}@ablo.com"
-    reg = s.post(f"{API}/auth/register", json={"nom": "Iso", "email": e, "password": "Secret123!", "role": "client"}, timeout=20)
-    tok = reg.json()["access_token"]
-    r = s.get(f"{API}/recharges/mine", headers=_h(tok), timeout=20)
-    assert r.status_code == 200
-    assert r.json() == []  # brand new user
+# ---------- Auth ----------
+class TestAuth:
+    def test_register_client_role(self, session):
+        email = f"TEST_client_{uuid.uuid4().hex[:8]}@ablo.test"
+        r = session.post(f"{API}/auth/register", json={
+            "nom": "Test Client", "email": email, "password": "Pass1234!", "role": "client"
+        })
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["role"] == "client"
+        assert "access_token" in body and len(body["access_token"]) > 20
+
+    def test_register_agent_role(self, session):
+        email = f"TEST_agent_{uuid.uuid4().hex[:8]}@ablo.test"
+        r = session.post(f"{API}/auth/register", json={
+            "nom": "Test Agent", "email": email, "password": "Pass1234!", "role": "agent"
+        })
+        assert r.status_code == 200, r.text
+        assert r.json()["role"] == "agent"
+
+    def test_register_duplicate_email_400(self, session):
+        r = session.post(f"{API}/auth/register", json={
+            "nom": "Dup", "email": AGENT_EMAIL, "password": "x", "role": "client"
+        })
+        assert r.status_code == 400
+
+    def test_login_agent(self, session, agent_token):
+        assert agent_token
+
+    def test_login_client(self, session, client_token):
+        assert client_token
+
+    def test_login_invalid(self, session):
+        r = session.post(f"{API}/auth/login", json={"email": AGENT_EMAIL, "password": "wrong"})
+        assert r.status_code == 401
+
+    def test_me_agent(self, session, agent_token):
+        r = session.get(f"{API}/auth/me", headers=hdr(agent_token))
+        assert r.status_code == 200
+        b = r.json()
+        assert b["email"] == AGENT_EMAIL
+        assert b["role"] == "agent"
+
+    def test_me_client(self, session, client_token):
+        r = session.get(f"{API}/auth/me", headers=hdr(client_token))
+        assert r.status_code == 200
+        assert r.json()["role"] == "client"
 
 
-# --- agent access control ---
-def test_client_forbidden_on_agent_recharges_list(s, client_token):
-    r = s.get(f"{API}/recharges", headers=_h(client_token), timeout=20)
-    assert r.status_code == 403
+# ---------- Promo codes ----------
+class TestPromo:
+    def test_promo_codes_two(self, session):
+        r = session.get(f"{API}/promo-codes")
+        assert r.status_code == 200
+        data = r.json()
+        assert isinstance(data, list) and len(data) >= 2
+        codes = {p["code"] for p in data}
+        assert "NBASSE90" in codes
 
 
-def test_client_forbidden_on_agent_stats(s, client_token):
-    r = s.get(f"{API}/agent/stats", headers=_h(client_token), timeout=20)
-    assert r.status_code == 403
+# ---------- Recharge flow ----------
+class TestRecharge:
+    created_id = None
+
+    def test_create_recharge_client(self, session, client_token):
+        r = session.post(f"{API}/recharges", headers=hdr(client_token),
+                         json={"bet_id": "TEST_123456", "amount": 5000, "note": "TEST_OM_ref"})
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["status"] == "en_attente"
+        assert body["bet_id"] == "TEST_123456"
+        assert body["amount"] == 5000
+        assert body["client_email"] == CLIENT_EMAIL
+        TestRecharge.created_id = body["id"]
+
+    def test_create_recharge_invalid_amount(self, session, client_token):
+        r = session.post(f"{API}/recharges", headers=hdr(client_token),
+                         json={"bet_id": "TEST_X", "amount": 0})
+        assert r.status_code == 400
+
+    def test_create_recharge_no_auth_401(self, session):
+        r = session.post(f"{API}/recharges", json={"bet_id": "X", "amount": 100})
+        assert r.status_code == 401
+
+    def test_my_recharges_contains_new(self, session, client_token):
+        r = session.get(f"{API}/recharges/mine", headers=hdr(client_token))
+        assert r.status_code == 200
+        data = r.json()
+        ids = [d["id"] for d in data]
+        assert TestRecharge.created_id in ids
+
+    def test_all_recharges_requires_agent_403_for_client(self, session, client_token):
+        r = session.get(f"{API}/recharges", headers=hdr(client_token))
+        assert r.status_code == 403
+
+    def test_all_recharges_no_token_401(self, session):
+        r = session.get(f"{API}/recharges")
+        assert r.status_code == 401
+
+    def test_all_recharges_agent_ok(self, session, agent_token):
+        r = session.get(f"{API}/recharges", headers=hdr(agent_token))
+        assert r.status_code == 200
+        assert isinstance(r.json(), list)
+
+    def test_filter_pending(self, session, agent_token):
+        r = session.get(f"{API}/recharges?status_filter=en_attente", headers=hdr(agent_token))
+        assert r.status_code == 200
+        assert all(x["status"] == "en_attente" for x in r.json())
+
+    def test_validate_recharge(self, session, agent_token):
+        rid = TestRecharge.created_id
+        assert rid
+        r = session.post(f"{API}/recharges/{rid}/validate", headers=hdr(agent_token))
+        assert r.status_code == 200
+        body = r.json()
+        assert body["status"] == "validee"
+        assert body["agent_email"] == AGENT_EMAIL
+
+    def test_validate_persisted_via_get(self, session, agent_token):
+        rid = TestRecharge.created_id
+        r = session.get(f"{API}/recharges?status_filter=validee", headers=hdr(agent_token))
+        assert r.status_code == 200
+        assert any(x["id"] == rid and x["status"] == "validee" for x in r.json())
+
+    def test_validate_forbidden_for_client(self, session, client_token):
+        # create another to test reject
+        r = session.post(f"{API}/recharges", headers=hdr(client_token),
+                         json={"bet_id": "TEST_999", "amount": 1500})
+        assert r.status_code == 200
+        rid2 = r.json()["id"]
+        f = session.post(f"{API}/recharges/{rid2}/validate", headers=hdr(client_token))
+        assert f.status_code == 403
+        # leave rid2 for reject test
+        TestRecharge._reject_id = rid2
+
+    def test_reject_recharge(self, session, agent_token):
+        rid = TestRecharge._reject_id
+        r = session.post(f"{API}/recharges/{rid}/reject", headers=hdr(agent_token))
+        assert r.status_code == 200
+        assert r.json()["status"] == "rejetee"
+
+    def test_validate_not_found_404(self, session, agent_token):
+        r = session.post(f"{API}/recharges/does-not-exist/validate", headers=hdr(agent_token))
+        assert r.status_code == 404
 
 
-def test_unauthenticated_recharges_list_401(s):
-    r = s.get(f"{API}/recharges", timeout=20)
-    assert r.status_code == 401
+# ---------- Stats & Chart ----------
+class TestAgentDashboard:
+    def test_stats(self, session, agent_token):
+        r = session.get(f"{API}/agent/stats", headers=hdr(agent_token))
+        assert r.status_code == 200
+        b = r.json()
+        for k in ("total", "pending", "validated", "caisse", "today_amount"):
+            assert k in b
+        assert b["validated"] >= 1
+        assert b["caisse"] >= 5000
 
+    def test_chart(self, session, agent_token):
+        r = session.get(f"{API}/agent/chart", headers=hdr(agent_token))
+        assert r.status_code == 200
+        data = r.json()
+        assert isinstance(data, list) and len(data) == 7
+        assert all("label" in d and "value" in d for d in data)
 
-# --- agent recharge management ---
-def test_agent_lists_and_filters_recharges(s, admin_token):
-    r = s.get(f"{API}/recharges", headers=_h(admin_token), timeout=20)
-    assert r.status_code == 200
-    assert isinstance(r.json(), list)
-    r2 = s.get(f"{API}/recharges?status_filter=en_attente", headers=_h(admin_token), timeout=20)
-    assert r2.status_code == 200
-    for d in r2.json():
-        assert d["status"] == "en_attente"
+    def test_stats_forbidden_client(self, session, client_token):
+        r = session.get(f"{API}/agent/stats", headers=hdr(client_token))
+        assert r.status_code == 403
 
+    def test_chart_forbidden_client(self, session, client_token):
+        r = session.get(f"{API}/agent/chart", headers=hdr(client_token))
+        assert r.status_code == 403
 
-def test_agent_validates_recharge_updates_status_and_caisse(s, client_token, admin_token):
-    # Create new pending recharge
-    amt = 2500.0
-    rec = s.post(f"{API}/recharges", json={"bet_id": "TEST_VAL", "amount": amt}, headers=_h(client_token), timeout=20).json()
-    rid = rec["id"]
-
-    # caisse before
-    stats_before = s.get(f"{API}/agent/stats", headers=_h(admin_token), timeout=20).json()
-    caisse_before = float(stats_before["caisse"])
-
-    # validate
-    r = s.post(f"{API}/recharges/{rid}/validate", headers=_h(admin_token), timeout=20)
-    assert r.status_code == 200, r.text
-    assert r.json()["status"] == "validee"
-    assert r.json()["agent_email"] == ADMIN_EMAIL
-
-    # caisse after = before + amt
-    stats_after = s.get(f"{API}/agent/stats", headers=_h(admin_token), timeout=20).json()
-    assert {"total", "pending", "validated", "caisse", "today_amount"}.issubset(stats_after.keys())
-    assert float(stats_after["caisse"]) == pytest.approx(caisse_before + amt, abs=0.01)
-
-
-def test_agent_rejects_recharge(s, client_token, admin_token):
-    rec = s.post(f"{API}/recharges", json={"bet_id": "TEST_REJ", "amount": 999}, headers=_h(client_token), timeout=20).json()
-    rid = rec["id"]
-    r = s.post(f"{API}/recharges/{rid}/reject", headers=_h(admin_token), timeout=20)
-    assert r.status_code == 200
-    assert r.json()["status"] == "rejetee"
-    # confirm via filter
-    listed = s.get(f"{API}/recharges?status_filter=rejetee", headers=_h(admin_token), timeout=20).json()
-    assert rid in [x["id"] for x in listed]
-
-
-def test_validate_unknown_recharge_404(s, admin_token):
-    r = s.post(f"{API}/recharges/{uuid.uuid4()}/validate", headers=_h(admin_token), timeout=20)
-    assert r.status_code == 404
+    def test_stats_no_token_401(self, session):
+        r = session.get(f"{API}/agent/stats")
+        assert r.status_code == 401

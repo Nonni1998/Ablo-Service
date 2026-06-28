@@ -4,6 +4,7 @@ import {
   Linking,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   View,
@@ -57,6 +58,20 @@ export default function Home() {
   const call = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     Linking.openURL(`tel:+${contact.phone}`);
+  };
+
+  const shareApp = async () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    const msg =
+      `🔥 ABLO SERVICE — Partenaire officiel 1xBet 🔥\n\n` +
+      `Recharge ton compte 1xBet en toute simplicité et deviens ton propre patron !\n\n` +
+      `🎁 Utilise le code VIP : NBASSE90 (jusqu'à 200% de bonus sur ton 1er dépôt)\n` +
+      `📲 Contacte-nous sur WhatsApp : +${contact.whatsapp}`;
+    try {
+      await Share.share({ message: msg });
+    } catch {
+      /* dismissed */
+    }
   };
 
   return (
@@ -176,6 +191,22 @@ export default function Home() {
             </Text>
           </Pressable>
         </View>
+
+        {/* Parrainage */}
+        <Text style={styles.sectionTitle}>Parrainez & gagnez</Text>
+        <View style={styles.referralCard}>
+          <MaterialCommunityIcons name="gift" size={28} color={colors.brand} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.referralTitle}>Invitez vos amis</Text>
+            <Text style={styles.referralText}>
+              Partagez l’app et le code VIP. Vos filleuls profitent du bonus, vous développez votre réseau.
+            </Text>
+          </View>
+        </View>
+        <Pressable style={styles.referralBtn} onPress={shareApp} testID="referral-share-button">
+          <Ionicons name="share-social" size={18} color={colors.onBrand} />
+          <Text style={styles.referralBtnText}>Partager avec le code NBASSE90</Text>
+        </Pressable>
 
         <Text style={styles.footer}>
           AVEC ABLO SERVICE, LA VICTOIRE EST ENTRE VOS MAINS.
@@ -340,6 +371,31 @@ const styles = StyleSheet.create({
     marginTop: spacing.xxl,
     paddingHorizontal: spacing.xl,
   },
+  referralCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.lg,
+    marginHorizontal: spacing.xl,
+    padding: spacing.lg,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceSecondary,
+  },
+  referralTitle: { color: colors.onSurface, fontFamily: fonts.bodySemi, fontSize: 15, marginBottom: 2 },
+  referralText: { color: colors.onSurfaceSecondary, fontFamily: fonts.body, fontSize: 13, lineHeight: 18 },
+  referralBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+    backgroundColor: colors.brand,
+    marginHorizontal: spacing.xl,
+    marginTop: spacing.md,
+    paddingVertical: spacing.lg,
+    borderRadius: radius.pill,
+  },
+  referralBtnText: { color: colors.onBrand, fontFamily: fonts.bodySemi, fontSize: 15 },
 
   fab: {
     position: "absolute",

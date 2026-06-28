@@ -1,0 +1,40 @@
+{
+  "summary": "Ablo Service (recharge 1xBet) iteration 2 — Backend 27/27 pytest tests PASS covering auth (client+agent roles), JWT /auth/me, recharge create/list/mine, agent-only listing with 403 for client and 401 without token, validate/reject flow, status_filter, /agent/stats and /agent/chart (7 days), promo-codes. Frontend (mobile viewport 390x844) verified end-to-end: Home shows ABLO branding + 'Recharger mon compte' CTA + parrainage code NBASSE90; guest on Recharge tab shows 'Connexion requise' gate; client login (client@ablo.com) → submits recharge (ID 999111222 / 8500 FCFA) which appears in Mes demandes with badge 'En attente'; previously validated recharges expose 'Partager le reçu' buttons (4 visible); agent login (admin@ablo.com) → Tableau de bord shows Caisse 15500→24000 FCFA after a Validate tap, stats 4/5/11, 7-day BarChart, filter chips En attente/Validées/Rejetées/Toutes all switch correctly; Valider/Rejeter buttons functional. Registration screen exposes role-client/role-agent selection + nom field. 0 page errors. SendGrid emails 403 in logs (sender not verified) — expected per request note, non-blocking (BackgroundTasks).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "SendGrid", "issue": "HTTP 403 sending emails (sender abdoulayenonni655@gmail.com not yet verified in SendGrid). Already in BackgroundTasks so does not affect API responses. Action: verify sender in SendGrid dashboard."},
+      {"endpoint": "startup", "issue": "passlib emits benign bcrypt __about__ AttributeError on first hash (passlib<->bcrypt 4.x compat). Functionally OK."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "global (web)", "issues": ["Deprecation warnings: 'shadow*' style props (use boxShadow) and props.pointerEvents (use style.pointerEvents). Non-blocking on web preview."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_ablo_backend.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "(Optional) Verify SendGrid sender identity (abdoulayenonni655@gmail.com) so that recharge notification + client status emails actually deliver. Currently background email send fails with 403 but does not impact API/UI flow.",
+    "(Nice-to-have) Replace shadow* style props with boxShadow and props.pointerEvents with style.pointerEvents to silence RN web deprecations."
+  ],
+  "critical_code_review_comments": [
+    "server.py correctly strips MongoDB _id from all responses and uses idempotent seed for admin+client+promo codes.",
+    "Role-based access enforced via require_agent dependency; 403 for client, 401 without token — both verified by tests.",
+    "Frontend uses EXPO_PUBLIC_BACKEND_URL consistently via api.ts; all interactive elements expose testID; KeyboardAvoidingView in client form."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_ablo_backend.py",
+    "/app/test_reports/iteration_2.json"
+  ],
+  "success_rate": {"backend": "100% (27/27)", "frontend": "100% on critical flows (home CTA + parrainage, gate, client login + recharge submit, share-receipt visible on validated, agent dashboard caisse/chart/filters, validate action, registration role selection)"},
+  "seed_data_creation": "Tests created TEST_-prefixed disposable agents/clients via /auth/register and several recharges (TEST_123456, TEST_999, TEST_X, plus UI recharges 555888 and 999111222). Caisse total at end of run was 24000 FCFA across 11 demandes.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Use BASE_URL from EXPO_PUBLIC_BACKEND_URL in /app/frontend/.env. Reuse /app/backend/tests/test_ablo_backend.py for regression. For UI navigation prefer direct route URLs (e.g. /compte, /recharge) — the textual tab-bar selector 'Compte' can collide with other on-page text. Login testIDs are auth-email / auth-password / auth-submit; logout is logout-button; recharge form testIDs: input-bet-id, input-amount, input-note, submit-recharge-button; agent filters: filter-en_attente / filter-validee / filter-rejetee / filter-all; per-row actions: validate-{id}, reject-{id}, share-receipt-{id}; role pickers: role-client / role-agent."
+}

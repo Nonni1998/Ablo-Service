@@ -24,7 +24,7 @@
         "READ_MEDIA_IMAGES"
       ],
       "package": "com.abloservice.app",
-      "versionCode": 4
+      "versionCode": 5
     },
     "web": {
       "bundler": "metro",

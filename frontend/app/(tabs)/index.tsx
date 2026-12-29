@@ -1,4 +1,5 @@
-import { useRouter } from "expo-router";
+import { useCallback, useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import {
   Linking,
@@ -14,6 +15,10 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import { colors, contact, fonts, radius, spacing } from "@/src/theme";
+import { api } from "@/src/api";
+
+type Ad = { id: string; titre: string; texte?: string; image_url?: string; lien?: string };
+type Match = { id: string; equipe1: string; equipe2: string; heure: string; competition?: string; date: string };
 
 const HERO =
   "https://images.unsplash.com/photo-1640027659327-96f1043e4278?crop=entropy&cs=srgb&fm=jpg&q=85&w=1080";
@@ -46,6 +51,21 @@ const FEATURES = [
 export default function Home() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const [ads, setAds] = useState<Ad[]>([]);
+  const [matches, setMatches] = useState<Match[]>([]);
+
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+      const d = new Date();
+      const today = `${d.getFullYear()}-${`${d.getMonth() + 1}`.padStart(2, "0")}-${`${d.getDate()}`.padStart(2, "0")}`;
+      api.getAds().then((a) => alive && setAds(Array.isArray(a) ? a : [])).catch(() => {});
+      api.getMatches(today).then((m) => alive && setMatches(Array.isArray(m) ? m : [])).catch(() => {});
+      return () => {
+        alive = false;
+      };
+    }, [])
+  );
 
   const openWhatsApp = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -142,6 +162,68 @@ export default function Home() {
             </Text>
             <Text style={styles.offerSub}>sur le premier dépôt</Text>
           </View>
+        </View>
+
+        {/* PUBLICITÉS */}
+        {ads.length > 0 && (
+          <>
+            <Text style={styles.sectionTitle}>Publicités</Text>
+            <View style={styles.servicesWrap}>
+              {ads.map((ad) => (
+                <Pressable
+                  key={ad.id}
+                  style={styles.adCard}
+                  disabled={!ad.lien}
+                  onPress={() => ad.lien && Linking.openURL(ad.lien).catch(() => {})}
+                  testID={`ad-${ad.id}`}
+                >
+                  {ad.image_url ? (
+                    <Image source={ad.image_url} style={styles.adImage} contentFit="cover" transition={300} />
+                  ) : null}
+                  <View style={styles.adBody}>
+                    <Text style={styles.serviceTitle}>{ad.titre}</Text>
+                    {ad.texte ? <Text style={styles.serviceDesc}>{ad.texte}</Text> : null}
+                    {ad.lien ? <Text style={styles.adLink}>Voir l’offre →</Text> : null}
+                  </View>
+                </Pressable>
+              ))}
+            </View>
+          </>
+        )}
+
+        {/* MATCHS DU JOUR */}
+        <Text style={styles.sectionTitle}>Matchs du jour</Text>
+        <View style={styles.servicesWrap}>
+          {matches.length === 0 ? (
+            <View style={styles.serviceCard} testID="matches-empty">
+              <View style={styles.serviceIcon}>
+                <Ionicons name="football" size={24} color={colors.brand} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.serviceTitle}>Aucun match publié</Text>
+                <Text style={styles.serviceDesc}>
+                  Les matchs du jour apparaîtront ici dès que l’agent les publiera.
+                </Text>
+              </View>
+            </View>
+          ) : (
+            matches.map((m) => (
+              <View key={m.id} style={styles.serviceCard} testID={`match-${m.id}`}>
+                <View style={styles.serviceIcon}>
+                  <Ionicons name="football" size={24} color={colors.brand} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.serviceTitle}>
+                    {m.equipe1} — {m.equipe2}
+                  </Text>
+                  <Text style={styles.serviceDesc}>
+                    {m.heure}
+                    {m.competition ? ` · ${m.competition}` : ""}
+                  </Text>
+                </View>
+              </View>
+            ))
+          )}
         </View>
 
         {/* SERVICES */}
@@ -316,6 +398,17 @@ const styles = StyleSheet.create({
   },
   serviceTitle: { color: colors.brand, fontFamily: fonts.bodySemi, fontSize: 16, marginBottom: 4 },
   serviceDesc: { color: colors.onSurfaceSecondary, fontFamily: fonts.body, fontSize: 13, lineHeight: 19 },
+
+  adCard: {
+    backgroundColor: colors.surfaceSecondary,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.brandTertiary,
+    overflow: "hidden",
+  },
+  adImage: { width: "100%", height: 160 },
+  adBody: { padding: spacing.lg },
+  adLink: { color: colors.brand, fontFamily: fonts.bodySemi, fontSize: 13, marginTop: spacing.sm },
 
   featuresRow: {
     flexDirection: "row",

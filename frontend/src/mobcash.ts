@@ -6,8 +6,12 @@ import { Alert, Linking, Platform } from "react-native";
 // Play Store ni un site web. Le nom de package Android exact n'étant pas
 // public, on essaie les packages candidats connus avec des intents
 // Android explicites MAIN/LAUNCHER, puis le schéma mobcash://.
+// Package exact lu le 29 décembre 2026 dans le manifeste de l'APK
+// MobCash (version dev-cash) envoyée par Dramane :
+// org.xbet.client.cashturk — essayé en premier.
 // Si aucun candidat ne répond, on affiche seulement un message clair.
 const CANDIDATE_PACKAGES = [
+  "org.xbet.client.cashturk",
   "com.mobcash.es",
   "com.mobcash.app",
   "org.mobcash.app",

@@ -1,19 +1,56 @@
 import { Alert, Linking, Platform } from "react-native";
 
-// MobCash (terminal caissier 1xBet) n'est pas publié sur Google Play :
-// il s'installe par APK fourni par le superviseur, et son nom de package
-// Android n'est pas public. On tente donc les schémas d'ouverture connus,
-// puis on propose un repli clair (site officiel / recherche Play Store).
-const CANDIDATE_URLS = [
-  "mobcash://",
-  "mobcash://open",
-  "intent://#Intent;package=org.mobcash.app;end",
-  "intent://#Intent;package=com.mobcash.app;end",
-  "intent://#Intent;package=com.mobcash;end",
+// MobCash utilisé au Burkina Faso : application caissier 1xBet installée
+// par APK (superviseur), absente du Play Store. Le bouton doit ouvrir
+// directement l'application déjà installée sur le téléphone, jamais le
+// Play Store ni un site web. Le nom de package Android exact n'étant pas
+// public, on essaie les packages candidats connus avec des intents
+// Android explicites MAIN/LAUNCHER, puis le schéma mobcash://.
+// Si aucun candidat ne répond, on affiche seulement un message clair.
+const CANDIDATE_PACKAGES = [
+  "com.mobcash.es",
+  "com.mobcash.app",
+  "org.mobcash.app",
+  "com.mobcash.android",
+  "com.devcash.mobcash",
+  "app.mobcash",
+  "com.mobcash",
+  "org.mobcash",
+  "com.mobcash.bf",
+  "bf.mobcash.app",
+  "com.mobcash.burkina",
+  "com.devcash.app",
+  "org.devcash.mobcash",
+  "com.cash.devcash",
 ];
 
+function launcherIntentUrl(packageName: string): string {
+  return (
+    "intent://#Intent;" +
+    "action=android.intent.action.MAIN;" +
+    "category=android.intent.category.LAUNCHER;" +
+    `package=${packageName};` +
+    "end"
+  );
+}
+
 export async function openMobCash(): Promise<void> {
-  for (const url of CANDIDATE_URLS) {
+  if (Platform.OS === "android") {
+    for (const packageName of CANDIDATE_PACKAGES) {
+      const url = launcherIntentUrl(packageName);
+      try {
+        // Ne pas se fier uniquement à canOpenURL (visibilité des packages
+        // Android 11+) : tenter l'ouverture, passer au candidat suivant
+        // si elle échoue.
+        await Linking.openURL(url);
+        return;
+      } catch {
+        // essayer le candidat suivant
+      }
+    }
+  }
+
+  for (const url of ["mobcash://", "mobcash://open"]) {
     try {
       const supported = await Linking.canOpenURL(url);
       if (supported) {
@@ -24,26 +61,9 @@ export async function openMobCash(): Promise<void> {
       // essayer le candidat suivant
     }
   }
+
   Alert.alert(
     "MobCash introuvable",
-    "L'application MobCash ne semble pas installée sur ce téléphone, ou Ablo Service n'arrive pas à l'ouvrir directement. Installez-la depuis le site officiel, ou cherchez-la sur le Play Store.",
-    [
-      { text: "Annuler", style: "cancel" },
-      {
-        text: "Site officiel",
-        onPress: () => Linking.openURL("https://mobcash.org").catch(() => {}),
-      },
-      {
-        text: "Play Store",
-        onPress: () =>
-          Linking.openURL(
-            Platform.OS === "android"
-              ? "market://search?q=MobCash"
-              : "https://play.google.com/store/search?q=MobCash"
-          ).catch(() =>
-            Linking.openURL("https://play.google.com/store/search?q=MobCash").catch(() => {})
-          ),
-      },
-    ]
+    "Ablo Service n'arrive pas à ouvrir MobCash directement sur ce téléphone. Vérifiez que MobCash est bien installé, puis réessayez. Si le problème continue, ouvrez MobCash depuis l'écran d'accueil du téléphone."
   );
 }

@@ -40,6 +40,23 @@ function launcherIntentUrl(packageName: string): string {
 
 export async function openMobCash(): Promise<void> {
   if (Platform.OS === "android") {
+    // Méthode principale : module natif local qui appelle
+    // PackageManager.getLaunchIntentForPackage (comme l'écran
+    // d'accueil). Les intent:// via Linking ne suffisaient pas.
+    try {
+      const MobCashLauncher = (
+        await import("../modules/mobcash-launcher/src")
+      ).default;
+      for (const packageName of CANDIDATE_PACKAGES) {
+        const opened = await MobCashLauncher.openApp(packageName);
+        if (opened) {
+          return;
+        }
+      }
+    } catch {
+      // module natif indisponible : repli intent:// ci-dessous
+    }
+
     for (const packageName of CANDIDATE_PACKAGES) {
       const url = launcherIntentUrl(packageName);
       try {

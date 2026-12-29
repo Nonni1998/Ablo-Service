@@ -16,6 +16,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import * as Haptics from "expo-haptics";
 import { useAuth } from "@/src/auth";
+import { openMobCash } from "@/src/mobcash";
 import { colors, fonts, radius, spacing } from "@/src/theme";
 import Toast from "@/src/components/Toast";
 
@@ -72,7 +73,7 @@ export default function Compte() {
       <View style={styles.container}>
         <ScrollView contentContainerStyle={{ padding: spacing.xl, paddingTop: insets.top + spacing.xxl, paddingBottom: 120 }}>
           <View style={styles.avatarBig}>
-            <Text style={styles.avatarBigText}>{user.nom.charAt(0).toUpperCase()}</Text>
+            <Text style={styles.avatarBigText}>{(user.nom || user.email || "?").charAt(0).toUpperCase()}</Text>
           </View>
           <Text style={styles.profileName}>{user.nom}</Text>
           <Text style={styles.profileEmail}>{user.email}</Text>
@@ -87,6 +88,29 @@ export default function Compte() {
               <Text style={styles.menuText}>{isAgent ? "Gérer les recharges" : "Faire une recharge"}</Text>
               <Ionicons name="chevron-forward" size={18} color={colors.onSurfaceTertiary} />
             </Pressable>
+            {isAgent && (
+              <>
+                <View style={styles.menuDivider} />
+                <Pressable
+                  style={styles.menuItem}
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                    openMobCash();
+                  }}
+                  testID="menu-mobcash"
+                >
+                  <Ionicons name="cash" size={20} color={colors.brand} />
+                  <Text style={styles.menuText}>Ouvrir MobCash</Text>
+                  <Ionicons name="chevron-forward" size={18} color={colors.onSurfaceTertiary} />
+                </Pressable>
+                <View style={styles.menuDivider} />
+                <Pressable style={styles.menuItem} onPress={() => router.push("/gestion")} testID="menu-gestion">
+                  <Ionicons name="megaphone" size={20} color={colors.brand} />
+                  <Text style={styles.menuText}>Publicités & matchs du jour</Text>
+                  <Ionicons name="chevron-forward" size={18} color={colors.onSurfaceTertiary} />
+                </Pressable>
+              </>
+            )}
             <View style={styles.menuDivider} />
             <Pressable style={styles.menuItem} onPress={() => router.push("/partenaire")} testID="menu-partenaire">
               <Ionicons name="rocket" size={20} color={colors.brand} />

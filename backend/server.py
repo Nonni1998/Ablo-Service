@@ -181,6 +181,38 @@ class Recharge(BaseModel):
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     updated_at: Optional[str] = None
 
+class AdCreate(BaseModel):
+    titre: str
+    texte: Optional[str] = None
+    image_url: Optional[str] = None
+    lien: Optional[str] = None
+    actif: bool = True
+
+class Ad(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    titre: str
+    texte: Optional[str] = None
+    image_url: Optional[str] = None
+    lien: Optional[str] = None
+    actif: bool = True
+    created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+
+class MatchCreate(BaseModel):
+    equipe1: str
+    equipe2: str
+    heure: str
+    competition: Optional[str] = None
+    date: Optional[str] = None  # YYYY-MM-DD, defaults to today (UTC)
+
+class Match(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    equipe1: str
+    equipe2: str
+    heure: str
+    competition: Optional[str] = None
+    date: str = Field(default_factory=lambda: datetime.now(timezone.utc).strftime("%Y-%m-%d"))
+    created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+
 
 # ----------------------- Helpers -----------------------
 def hash_password(password: str) -> str:
@@ -368,6 +400,72 @@ async def agent_chart(current=Depends(require_agent)):
         )
         result.append({"label": jours[d.weekday()], "value": total})
     return result
+
+
+# ---- Publicités (ads) ----
+@api_router.get("/ads", response_model=List[Ad])
+async def get_ads():
+    docs = await db.ads.find({"actif": {"$ne": False}}).sort("created_at", -1).to_list(100)
+    return [Ad(**{k: v for k, v in d.items() if k != "_id"}) for d in docs]
+
+@api_router.get("/agent/ads", response_model=List[Ad])
+async def agent_ads(current=Depends(require_agent)):
+    docs = await db.ads.find().sort("created_at", -1).to_list(100)
+    return [Ad(**{k: v for k, v in d.items() if k != "_id"}) for d in docs]
+
+@api_router.post("/agent/ads", response_model=Ad)
+async def create_ad(payload: AdCreate, current=Depends(require_agent)):
+    if not payload.titre.strip():
+        raise HTTPException(status_code=400, detail="Le titre est obligatoire")
+    ad = Ad(
+        titre=payload.titre.strip(),
+        texte=(payload.texte or "").strip() or None,
+        image_url=(payload.image_url or "").strip() or None,
+        lien=(payload.lien or "").strip() or None,
+        actif=payload.actif,
+    )
+    await db.ads.insert_one(ad.dict())
+    return ad
+
+@api_router.delete("/agent/ads/{ad_id}")
+async def delete_ad(ad_id: str, current=Depends(require_agent)):
+    res = await db.ads.delete_one({"id": ad_id})
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Publicité introuvable")
+    return {"ok": True}
+
+# ---- Matchs du jour ----
+@api_router.get("/matches", response_model=List[Match])
+async def get_matches(date: Optional[str] = None):
+    day = date or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    docs = await db.matches.find({"date": day}).sort("heure", 1).to_list(100)
+    return [Match(**{k: v for k, v in d.items() if k != "_id"}) for d in docs]
+
+@api_router.get("/agent/matches", response_model=List[Match])
+async def agent_matches(current=Depends(require_agent)):
+    docs = await db.matches.find().sort([("date", -1), ("heure", 1)]).to_list(200)
+    return [Match(**{k: v for k, v in d.items() if k != "_id"}) for d in docs]
+
+@api_router.post("/agent/matches", response_model=Match)
+async def create_match(payload: MatchCreate, current=Depends(require_agent)):
+    if not payload.equipe1.strip() or not payload.equipe2.strip() or not payload.heure.strip():
+        raise HTTPException(status_code=400, detail="Équipes et heure obligatoires")
+    match = Match(
+        equipe1=payload.equipe1.strip(),
+        equipe2=payload.equipe2.strip(),
+        heure=payload.heure.strip(),
+        competition=(payload.competition or "").strip() or None,
+        date=(payload.date or "").strip() or datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+    )
+    await db.matches.insert_one(match.dict())
+    return match
+
+@api_router.delete("/agent/matches/{match_id}")
+async def delete_match(match_id: str, current=Depends(require_agent)):
+    res = await db.matches.delete_one({"id": match_id})
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Match introuvable")
+    return {"ok": True}
 
 
 app.include_router(api_router)

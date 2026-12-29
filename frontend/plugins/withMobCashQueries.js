@@ -4,6 +4,8 @@ const { withAndroidManifest } = require("@expo/config-plugins");
 // laisse Ablo Service voir et ouvrir l'application MobCash déjà installée
 // (version Burkina Faso, installée par APK, absente du Play Store).
 const CANDIDATE_PACKAGES = [
+  // Package exact du MobCash de Dramane (manifeste APK dev-cash).
+  "org.xbet.client.cashturk",
   "com.mobcash.es",
   "com.mobcash.app",
   "org.mobcash.app",

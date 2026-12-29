@@ -386,32 +386,38 @@ logger = logging.getLogger(__name__)
 
 @app.on_event("startup")
 async def seed_data():
-    # Seed admin/agent account
-    admin_email = "admin@ablo.com"
-    if not await db.agents.find_one({"email": admin_email}):
-        await db.agents.insert_one({
-            "id": str(uuid.uuid4()),
-            "nom": "Admin Ablo",
-            "email": admin_email,
-            "password": hash_password("Admin1xbet!"),
-            "role": "agent",
-            "created_at": datetime.now(timezone.utc).isoformat(),
-        })
-        logger.info("Admin agent seeded.")
+    # Seed admin/agent account from environment only. No hardcoded passwords:
+    # set ADMIN_EMAIL and ADMIN_PASSWORD on the host (e.g. Render dashboard).
+    admin_email = os.environ.get("ADMIN_EMAIL", "").strip().lower()
+    admin_password = os.environ.get("ADMIN_PASSWORD", "")
+    if admin_email and admin_password:
+        if not await db.agents.find_one({"email": admin_email}):
+            await db.agents.insert_one({
+                "id": str(uuid.uuid4()),
+                "nom": os.environ.get("ADMIN_NAME", "Admin Ablo"),
+                "email": admin_email,
+                "password": hash_password(admin_password),
+                "role": "agent",
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            })
+            logger.info("Admin agent seeded from environment.")
+        else:
+            await db.agents.update_one({"email": admin_email}, {"$set": {"role": "agent"}})
     else:
-        await db.agents.update_one({"email": admin_email}, {"$set": {"role": "agent"}})
-    # Seed demo client account
-    client_email = "client@ablo.com"
-    if not await db.agents.find_one({"email": client_email}):
+        logger.warning("ADMIN_EMAIL/ADMIN_PASSWORD not set: admin seed skipped.")
+    # Optional demo client, only if explicitly configured via environment.
+    demo_email = os.environ.get("DEMO_EMAIL", "").strip().lower()
+    demo_password = os.environ.get("DEMO_PASSWORD", "")
+    if demo_email and demo_password and not await db.agents.find_one({"email": demo_email}):
         await db.agents.insert_one({
             "id": str(uuid.uuid4()),
             "nom": "Client Demo",
-            "email": client_email,
-            "password": hash_password("Client1xbet!"),
+            "email": demo_email,
+            "password": hash_password(demo_password),
             "role": "client",
             "created_at": datetime.now(timezone.utc).isoformat(),
         })
-        logger.info("Demo client seeded.")
+        logger.info("Demo client seeded from environment.")
     # Seed promo codes
     if await db.promo_codes.count_documents({}) == 0:
         await db.promo_codes.insert_many([

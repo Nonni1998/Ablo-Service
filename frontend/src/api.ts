@@ -59,4 +59,16 @@ export const api = {
   agentLeads: () => request("/agent/leads", {}, true),
   agentStats: () => request("/agent/stats", {}, true),
   agentChart: () => request("/agent/chart", {}, true),
+  // Publicités
+  getAds: () => request("/ads"),
+  agentAds: () => request("/agent/ads", {}, true),
+  createAd: (body: { titre: string; texte?: string; image_url?: string; lien?: string }) =>
+    request("/agent/ads", { method: "POST", body: JSON.stringify(body) }, true),
+  deleteAd: (id: string) => request(`/agent/ads/${id}`, { method: "DELETE" }, true),
+  // Matchs du jour
+  getMatches: (date?: string) => request(`/matches${date ? `?date=${date}` : ""}`),
+  agentMatches: () => request("/agent/matches", {}, true),
+  createMatch: (body: { equipe1: string; equipe2: string; heure: string; competition?: string; date?: string }) =>
+    request("/agent/matches", { method: "POST", body: JSON.stringify(body) }, true),
+  deleteMatch: (id: string) => request(`/agent/matches/${id}`, { method: "DELETE" }, true),
 };

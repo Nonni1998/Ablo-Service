@@ -24,7 +24,7 @@
         "READ_MEDIA_IMAGES"
       ],
       "package": "com.abloservice.app",
-      "versionCode": 3
+      "versionCode": 4
     },
     "web": {
       "bundler": "metro",
@@ -32,6 +32,7 @@
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
+      "./plugins/withMobCashQueries",
       "expo-router",
       [
         "expo-splash-screen",

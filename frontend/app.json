@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "frontend",
-    "slug": "frontend",
+    "name": "Ablo Service",
+    "slug": "ablo-service",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "frontend",
+    "scheme": "abloservice",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
@@ -20,7 +20,11 @@
         "backgroundColor": "#000000"
       },
       "edgeToEdgeEnabled": true,
-      "permissions": ["READ_MEDIA_IMAGES"]
+      "permissions": [
+        "READ_MEDIA_IMAGES"
+      ],
+      "package": "com.abloservice.app",
+      "versionCode": 3
     },
     "web": {
       "bundler": "metro",
@@ -41,6 +45,13 @@
     ],
     "experiments": {
       "typedRoutes": true
+    },
+    "owner": "kedimarco",
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "5b66e256-59ff-4135-958e-d4841e8ed787"
+      }
     }
   }
 }

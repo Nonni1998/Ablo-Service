@@ -10,6 +10,7 @@ export const colors = {
   brandTertiary: "#9A7E24",
   onBrand: "#050A15",
   success: "#22C55E",
+  warning: "#F59E0B",
   error: "#EF4444",
   border: "#1E293B",
   borderStrong: "#334155",

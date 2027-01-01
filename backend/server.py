@@ -1,4 +1,5 @@
-from fastapi import FastAPI, APIRouter, Depends, HTTPException, status, BackgroundTasks
+from fastapi import FastAPI, APIRouter, Depends, HTTPException, status, BackgroundTasks, Request, UploadFile, File, Form
+from fastapi.responses import HTMLResponse, JSONResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -9,6 +10,12 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 from typing import List, Optional
 import uuid
+import base64
+import re
+import time
+import json
+import urllib.request
+import urllib.parse
 from datetime import datetime, timezone, timedelta
 
 import jwt
@@ -189,6 +196,11 @@ class Recharge(BaseModel):
     transaction_number: Optional[str] = None
     proof_image: Optional[str] = None
     agent_email: Optional[str] = None
+    client_whatsapp: Optional[str] = None
+    source: Optional[str] = "application"
+    receipt_id: Optional[str] = None
+    receipt_name: Optional[str] = None
+    receipt_type: Optional[str] = None
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     updated_at: Optional[str] = None
 
@@ -489,6 +501,238 @@ async def delete_match(match_id: str, current=Depends(require_agent)):
     if res.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Match introuvable")
     return {"ok": True}
+
+
+# ---- Lien client public /recharger ----
+class PaymentSettings(BaseModel):
+    orange_number: str = ""
+    orange_holder: str = "ABLO SERVICE"
+    orange_enabled: bool = True
+    wave_number: str = ""
+    wave_holder: str = "ABLO SERVICE"
+    wave_enabled: bool = False
+    instructions: str = "Envoyez le montant au numéro indiqué, puis joignez la facture ou la capture du paiement."
+
+_rate_hits = {}
+
+def _card_config():
+    provider = os.environ.get("CARD_PAYMENT_PROVIDER", "").strip().lower()
+    key = os.environ.get("CINETPAY_API_KEY", "").strip()
+    site = os.environ.get("CINETPAY_SITE_ID", "").strip()
+    return provider, key, site, bool(provider == "cinetpay" and key and site)
+
+async def _payment_settings():
+    doc = await db.payment_settings.find_one({"id": "main"}) or {}
+    data = {k: v for k, v in doc.items() if k not in ("_id", "id")}
+    defaults = PaymentSettings(
+        orange_number=os.environ.get("ORANGE_MONEY_NUMBER", "54123381"),
+        orange_holder=os.environ.get("ORANGE_MONEY_HOLDER", "ABLO SERVICE"),
+        wave_number=os.environ.get("WAVE_NUMBER", ""),
+        wave_holder=os.environ.get("WAVE_HOLDER", "ABLO SERVICE"),
+        wave_enabled=bool(os.environ.get("WAVE_NUMBER", "")),
+    ).dict()
+    defaults.update({k: v for k, v in data.items() if k in defaults})
+    return defaults
+
+def _public_settings(settings):
+    provider, _key, _site, card_ok = _card_config()
+    return {**settings, "card_enabled": card_ok, "card_provider": provider or "cinetpay",
+            "card_message": "Paiement par carte disponible." if card_ok else "Carte bancaire : activation du compte marchand requise (CinetPay). Utilisez Orange Money ou Wave pour le moment."}
+
+@api_router.get("/payment-settings")
+async def public_payment_settings():
+    return _public_settings(await _payment_settings())
+
+@api_router.put("/agent/payment-settings")
+async def update_payment_settings(payload: PaymentSettings, current=Depends(require_agent)):
+    data = payload.dict()
+    for k in ("orange_number", "wave_number"):
+        data[k] = re.sub(r"[^0-9+ ]", "", data[k] or "").strip()[:20]
+    await db.payment_settings.update_one({"id": "main"}, {"$set": data}, upsert=True)
+    return _public_settings(await _payment_settings())
+
+def _check_rate(ip):
+    now = time.time(); hits = [t for t in _rate_hits.get(ip, []) if now - t < 3600]
+    if len(hits) >= 5:
+        raise HTTPException(status_code=429, detail="Trop de demandes. Réessayez dans une heure ou contactez Ablo sur WhatsApp.")
+    _rate_hits[ip] = hits
+
+def _record_rate(ip):
+    _rate_hits.setdefault(ip, []).append(time.time())
+
+def _receipt_kind(data: bytes, ctype: str):
+    if data.startswith(b"\xff\xd8\xff"): return "image/jpeg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"): return "image/png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP": return "image/webp"
+    if data.startswith(b"%PDF"): return "application/pdf"
+    return None
+
+async def _cinetpay_checkout(rec):
+    _provider, key, site, ok = _card_config()
+    if not ok: return None
+    base = os.environ.get("PUBLIC_BASE_URL", "https://ablo-service-api.onrender.com").rstrip("/")
+    body = json.dumps({"apikey": key, "site_id": site, "transaction_id": rec.id,
+        "amount": int(rec.amount), "currency": "XOF", "description": f"Recharge 1xBet {rec.bet_id}",
+        "notify_url": base + "/api/card-payment/notify", "return_url": base + "/recharger?carte=retour",
+        "channels": "CREDIT_CARD", "lang": "fr", "customer_name": rec.client_nom,
+        "customer_phone_number": rec.client_whatsapp or ""}).encode()
+    req = urllib.request.Request("https://api-checkout.cinetpay.com/v2/payment", data=body,
+        headers={"Content-Type": "application/json"})
+    def call():
+        with urllib.request.urlopen(req, timeout=20) as r: return json.loads(r.read().decode())
+    result = await asyncio.to_thread(call)
+    return (result.get("data") or {}).get("payment_url")
+
+@api_router.post("/public-recharges")
+async def create_public_recharge(request: Request, background_tasks: BackgroundTasks,
+    nom: str = Form(...), whatsapp: str = Form(...), bet_id: str = Form(...),
+    amount: float = Form(...), payment_method: str = Form(...),
+    transaction_number: str = Form(""), note: str = Form(""), website: str = Form(""),
+    receipt: Optional[UploadFile] = File(None)):
+    if website.strip(): raise HTTPException(status_code=400, detail="Demande refusée")
+    _check_rate(request.client.host if request.client else "unknown")
+    nom = nom.strip()[:80]; bet_id = re.sub(r"\s", "", bet_id)
+    wa = re.sub(r"[^0-9]", "", whatsapp)
+    if len(nom) < 2: raise HTTPException(400, "Entrez votre nom")
+    if not (8 <= len(wa) <= 15): raise HTTPException(400, "Numéro WhatsApp invalide")
+    if not re.fullmatch(r"[0-9]{4,20}", bet_id): raise HTTPException(400, "ID 1xBet invalide (chiffres uniquement)")
+    if amount < 100 or amount > 1000000: raise HTTPException(400, "Montant entre 100 et 1 000 000 FCFA")
+    method = payment_method.strip()
+    settings = await _payment_settings()
+    if method == "Orange Money" and not (settings["orange_enabled"] and settings["orange_number"]):
+        raise HTTPException(400, "Orange Money non disponible pour le moment")
+    if method == "Wave" and not (settings["wave_enabled"] and settings["wave_number"]):
+        raise HTTPException(400, "Wave non disponible : le numéro Wave n'est pas encore configuré par Ablo")
+    if method == "Carte bancaire" and not _card_config()[3]:
+        raise HTTPException(400, "Carte bancaire non activée : compte marchand CinetPay requis")
+    if method not in ("Orange Money", "Wave", "Carte bancaire"):
+        raise HTTPException(400, "Méthode de paiement invalide")
+    receipt_id = receipt_name = receipt_type = proof = None
+    if method in ("Orange Money", "Wave"):
+        if receipt is None or not receipt.filename:
+            raise HTTPException(400, "Joignez la facture ou la capture du paiement")
+        data = await receipt.read(5 * 1024 * 1024 + 1)
+        if len(data) > 5 * 1024 * 1024: raise HTTPException(400, "Facture trop lourde (maximum 5 Mo)")
+        receipt_type = _receipt_kind(data, receipt.content_type or "")
+        if not receipt_type: raise HTTPException(400, "Facture acceptée : image JPG, PNG, WebP ou PDF")
+        receipt_id = str(uuid.uuid4()); receipt_name = (receipt.filename or "facture")[:120]
+        b64 = base64.b64encode(data).decode()
+        await db.receipts.insert_one({"id": receipt_id, "name": receipt_name, "type": receipt_type,
+            "size": len(data), "data_b64": b64, "created_at": datetime.now(timezone.utc).isoformat()})
+        if receipt_type.startswith("image/"): proof = f"data:{receipt_type};base64,{b64}"
+    _record_rate(request.client.host if request.client else "unknown")
+    rec = Recharge(client_id="", client_nom=nom, client_email="", client_whatsapp=wa,
+        bet_id=bet_id, amount=float(amount), note=note.strip()[:300] or None,
+        payment_method=method, transaction_number=transaction_number.strip()[:80] or None,
+        proof_image=proof, source="lien_public", receipt_id=receipt_id,
+        receipt_name=receipt_name, receipt_type=receipt_type)
+    await db.recharges.insert_one(rec.dict())
+    background_tasks.add_task(send_recharge_notification, rec.client_nom, rec.bet_id, rec.amount, method)
+    checkout_url = None
+    if method == "Carte bancaire":
+        try: checkout_url = await _cinetpay_checkout(rec)
+        except Exception as exc: logger.error("Card checkout failed (%s)", type(exc).__name__)
+        if not checkout_url:
+            await db.recharges.update_one({"id": rec.id}, {"$set": {"status": "rejetee"}})
+            raise HTTPException(502, "Paiement carte indisponible, réessayez ou utilisez Orange Money")
+    return {"ok": True, "id": rec.id, "status": rec.status, "checkout_url": checkout_url,
+            "message": "Demande envoyée à Ablo Service. Elle sera vérifiée puis acceptée dans l'application."}
+
+@api_router.post("/card-payment/notify")
+async def card_payment_notify(request: Request):
+    form = await request.form(); tx = str(form.get("cpm_trans_id") or "")
+    _p, key, site, ok = _card_config()
+    if not ok or not tx: return {"ok": False}
+    body = json.dumps({"apikey": key, "site_id": site, "transaction_id": tx}).encode()
+    req = urllib.request.Request("https://api-checkout.cinetpay.com/v2/payment/check", data=body,
+        headers={"Content-Type": "application/json"})
+    def call():
+        with urllib.request.urlopen(req, timeout=20) as r: return json.loads(r.read().decode())
+    try: result = await asyncio.to_thread(call)
+    except Exception: return {"ok": False}
+    if (result.get("data") or {}).get("status") == "ACCEPTED":
+        await db.recharges.update_one({"id": tx}, {"$set": {"note": "Carte payée (CinetPay) — à valider"}})
+    return {"ok": True}
+
+@api_router.get("/agent/public-recharges")
+async def agent_public_recharges(current=Depends(require_agent)):
+    docs = await db.recharges.find({"source": "lien_public"}).sort("created_at", -1).to_list(500)
+    out = []
+    for d in docs:
+        x = {k: v for k, v in d.items() if k != "_id"}
+        if x.get("receipt_type") == "application/pdf": x["proof_image"] = None
+        out.append(x)
+    return out
+
+@api_router.get("/agent/public-recharges/pending-count")
+async def agent_public_pending_count(current=Depends(require_agent)):
+    n = await db.recharges.count_documents({"source": "lien_public", "status": "en_attente"})
+    return {"pending": n}
+
+@api_router.get("/agent/receipts/{receipt_id}")
+async def agent_receipt(receipt_id: str, current=Depends(require_agent)):
+    doc = await db.receipts.find_one({"id": receipt_id})
+    if not doc: raise HTTPException(404, "Facture introuvable")
+    return {"name": doc.get("name"), "type": doc.get("type"), "size": doc.get("size"),
+            "data_uri": f"data:{doc.get('type')};base64,{doc.get('data_b64')}"}
+
+PUBLIC_PAGE = r"""<!doctype html><html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ablo Service — Recharger 1xBet</title><style>
+*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:#050a15;color:#fff}
+.wrap{max-width:560px;margin:auto;padding:22px 16px 40px}.brand{color:#d4af37;font-size:30px;font-weight:800;letter-spacing:1px}
+.sub{color:#cbd5e1;margin:6px 0 20px}.card{background:#0e172a;border:1px solid #1e293b;border-radius:20px;padding:20px}
+label{display:block;font-weight:700;margin:16px 0 7px}input,select,textarea{width:100%;padding:14px;border-radius:12px;border:1px solid #334155;background:#050a15;color:#fff;font-size:16px}
+.methods{display:grid;gap:10px}.method{border:1px solid #334155;border-radius:14px;padding:14px;cursor:pointer}.method.sel{border-color:#d4af37;background:rgba(212,175,55,.1)}
+.method small{display:block;color:#94a3b8;margin-top:4px}.paybox{background:rgba(212,175,55,.12);border:1px solid #d4af37;border-radius:14px;padding:14px;margin-top:14px;line-height:1.5}
+.num{font-size:24px;font-weight:800;color:#d4af37;letter-spacing:1px}button{width:100%;margin-top:22px;padding:16px;border:0;border-radius:999px;background:#d4af37;color:#050a15;font-size:17px;font-weight:800}
+button:disabled{opacity:.6}.msg{margin-top:16px;padding:14px;border-radius:12px;display:none;line-height:1.5}.ok{background:#052e16;color:#86efac}.err{background:#450a0a;color:#fca5a5}
+.hp{position:absolute;left:-9999px}.note{color:#94a3b8;font-size:13px;line-height:1.5}</style></head><body><div class="wrap">
+<div class="brand">ABLO SERVICE</div><p class="sub">Recharge 1xBet rapide et sécurisée. Payez, envoyez votre facture, Ablo valide dans son application.</p>
+<form class="card" id="f">
+<label>Votre nom *</label><input name="nom" required maxlength="80" placeholder="Nom complet">
+<label>WhatsApp *</label><input name="whatsapp" required inputmode="tel" placeholder="Ex : 226 54 12 33 81">
+<label>ID 1xBet *</label><input name="bet_id" required inputmode="numeric" placeholder="Votre identifiant 1xBet">
+<label>Montant (FCFA) *</label><input name="amount" required type="number" min="100" max="1000000" step="1" placeholder="Ex : 5000">
+<label>Méthode de paiement *</label><div class="methods" id="methods"></div>
+<div class="paybox" id="paybox">Chargement des numéros…</div>
+<label>Numéro / référence de transaction</label><input name="transaction_number" maxlength="80" placeholder="Si vous l'avez">
+<label>Facture ou capture du paiement *</label><input name="receipt" type="file" accept="image/jpeg,image/png,image/webp,application/pdf">
+<p class="note">Image JPG/PNG/WebP ou PDF, maximum 5 Mo. Sans facture, la demande Orange/Wave ne part pas.</p>
+<label>Message (optionnel)</label><textarea name="note" rows="2" maxlength="300"></textarea>
+<input class="hp" name="website" tabindex="-1" autocomplete="off">
+<button id="btn">Envoyer ma demande</button><div class="msg" id="msg"></div></form>
+<p class="note" style="text-align:center;margin-top:16px">Ablo Service vérifie le paiement avant de créditer votre compte 1xBet.</p></div>
+<script>
+let S=null,method='Orange Money';
+const $=id=>document.getElementById(id);
+function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function render(){const m=[['Orange Money',S.orange_enabled&&S.orange_number,'Paiement manuel + facture'],
+['Wave',S.wave_enabled&&S.wave_number,S.wave_number?'Paiement manuel + facture':'Numéro Wave pas encore configuré'],
+['Carte bancaire',S.card_enabled,S.card_enabled?'Paiement sécurisé CinetPay':'Activation compte marchand requise']];
+$('methods').innerHTML=m.map(x=>`<div class="method ${method===x[0]?'sel':''}" data-m="${x[0]}" style="${x[1]?'':'opacity:.55'}"><b>${x[0]}</b><small>${x[2]}</small></div>`).join('');
+document.querySelectorAll('.method').forEach(e=>e.onclick=()=>{method=e.dataset.m;render()});
+if(method==='Orange Money')$('paybox').innerHTML=`Envoyez le montant par <b>Orange Money</b> au :<br><span class="num">${esc(S.orange_number)}</span><br>Nom : <b>${esc(S.orange_holder)}</b><br>${esc(S.instructions)}`;
+else if(method==='Wave')$('paybox').innerHTML=S.wave_number?`Envoyez le montant par <b>Wave</b> au :<br><span class="num">${esc(S.wave_number)}</span><br>Nom : <b>${esc(S.wave_holder)}</b><br>${esc(S.instructions)}`:'Wave arrive bientôt : Ablo doit encore ajouter son numéro Wave.';
+else $('paybox').innerHTML=esc(S.card_message);}
+fetch('/api/payment-settings').then(r=>r.json()).then(s=>{S=s;render()}).catch(()=>{$('paybox').textContent='Serveur en démarrage, rechargez la page dans une minute.'});
+$('f').onsubmit=async e=>{e.preventDefault();const btn=$('btn'),msg=$('msg');btn.disabled=true;btn.textContent='Envoi…';msg.style.display='none';
+const fd=new FormData(e.target);fd.set('payment_method',method);
+try{const r=await fetch('/api/public-recharges',{method:'POST',body:fd});const d=await r.json();
+if(!r.ok)throw new Error(d.detail||'Erreur');
+if(d.checkout_url){location.href=d.checkout_url;return}
+msg.className='msg ok';msg.textContent='✅ '+d.message;msg.style.display='block';e.target.reset();render();
+}catch(err){msg.className='msg err';msg.textContent='❌ '+err.message;msg.style.display='block'}
+btn.disabled=false;btn.textContent='Envoyer ma demande';};
+</script></body></html>"""
+
+@app.get("/recharger", response_class=HTMLResponse)
+async def public_recharge_page():
+    return HTMLResponse(PUBLIC_PAGE)
+
+@app.get("/", response_class=HTMLResponse)
+async def public_home_page():
+    return HTMLResponse(PUBLIC_PAGE)
 
 
 app.include_router(api_router)

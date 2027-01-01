@@ -104,6 +104,12 @@ export default function Compte() {
                   <Ionicons name="chevron-forward" size={18} color={colors.onSurfaceTertiary} />
                 </Pressable>
                 <View style={styles.menuDivider} />
+                <Pressable style={styles.menuItem} onPress={() => router.push("/demandes")} testID="menu-demandes">
+                  <Ionicons name="link" size={20} color={colors.brand} />
+                  <Text style={styles.menuText}>Demandes en ligne (lien client)</Text>
+                  <Ionicons name="chevron-forward" size={18} color={colors.onSurfaceTertiary} />
+                </Pressable>
+                <View style={styles.menuDivider} />
                 <Pressable style={styles.menuItem} onPress={() => router.push("/gestion")} testID="menu-gestion">
                   <Ionicons name="megaphone" size={20} color={colors.brand} />
                   <Text style={styles.menuText}>Publicités & matchs du jour</Text>

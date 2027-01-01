@@ -2,6 +2,7 @@ import { storage } from "@/src/utils/storage";
 
 const BASE = process.env.EXPO_PUBLIC_BACKEND_URL;
 export const API = `${BASE}/api`;
+export const PUBLIC_LINK = `${BASE}/recharger`;
 
 const TOKEN_KEY = "ablo_token";
 
@@ -71,4 +72,10 @@ export const api = {
   createMatch: (body: { equipe1: string; equipe2: string; heure: string; competition?: string; date?: string }) =>
     request("/agent/matches", { method: "POST", body: JSON.stringify(body) }, true),
   deleteMatch: (id: string) => request(`/agent/matches/${id}`, { method: "DELETE" }, true),
+  // Lien client public
+  paymentSettings: () => request("/payment-settings"),
+  updatePaymentSettings: (body: any) => request("/agent/payment-settings", { method: "PUT", body: JSON.stringify(body) }, true),
+  agentPublicRecharges: () => request("/agent/public-recharges", {}, true),
+  agentPublicPendingCount: () => request("/agent/public-recharges/pending-count", {}, true),
+  agentReceipt: (id: string) => request(`/agent/receipts/${id}`, {}, true),
 };

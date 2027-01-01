@@ -21,7 +21,8 @@
       },
       "edgeToEdgeEnabled": true,
       "permissions": [
-        "READ_MEDIA_IMAGES"
+        "READ_MEDIA_IMAGES",
+        "POST_NOTIFICATIONS"
       ],
       "package": "com.abloservice.app",
       "versionCode": 6
@@ -42,7 +43,8 @@
           "resizeMode": "contain",
           "backgroundColor": "#000000"
         }
-      ]
+      ],
+      "expo-notifications"
     ],
     "experiments": {
       "typedRoutes": true

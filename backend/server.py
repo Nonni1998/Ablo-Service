@@ -3,6 +3,7 @@ from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
+import asyncio
 import logging
 from pathlib import Path
 from pydantic import BaseModel, Field
@@ -17,10 +18,20 @@ from fastapi.security import OAuth2PasswordBearer
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-# MongoDB connection
-mongo_url = os.environ['MONGO_URL']
-client = AsyncIOMotorClient(mongo_url)
-db = client[os.environ['DB_NAME']]
+# MongoDB connection. Never let a missing/invalid MONGO_URL stop the API
+# from starting: /api/health reports the error class (never the URL/secret).
+mongo_url = os.environ.get('MONGO_URL', '').strip()
+db_config_error = None
+try:
+    if not mongo_url:
+        raise ValueError('MONGO_URL missing')
+    client = AsyncIOMotorClient(mongo_url, serverSelectionTimeoutMS=5000)
+except Exception as exc:  # invalid URI etc.
+    db_config_error = type(exc).__name__
+    client = AsyncIOMotorClient(
+        'mongodb://127.0.0.1:27017', serverSelectionTimeoutMS=5000
+    )
+db = client[os.environ.get('DB_NAME', 'ablo_service').strip() or 'ablo_service']
 
 # Auth config
 JWT_SECRET = os.environ.get('JWT_SECRET_KEY', 'ablo_service_secret_change_me')
@@ -251,6 +262,18 @@ async def require_agent(current=Depends(get_current_user)):
 @api_router.get("/")
 async def root():
     return {"message": "Ablo Service API"}
+
+
+@api_router.get("/health")
+async def health():
+    """Liveness + database check. Error class only, no secrets."""
+    if db_config_error:
+        return {"status": "ok", "db": "error", "error": db_config_error}
+    try:
+        await asyncio.wait_for(client.admin.command("ping"), timeout=6)
+        return {"status": "ok", "db": "ok"}
+    except Exception as exc:
+        return {"status": "ok", "db": "error", "error": type(exc).__name__}
 
 # Public: capture prospect
 @api_router.post("/leads", response_model=Lead)
@@ -484,6 +507,17 @@ logger = logging.getLogger(__name__)
 
 @app.on_event("startup")
 async def seed_data():
+    # A database problem must not prevent the API from starting.
+    try:
+        await _seed_data_impl()
+    except Exception as exc:
+        logger.error(
+            "Startup seed skipped, database unavailable (%s).",
+            type(exc).__name__,
+        )
+
+
+async def _seed_data_impl():
     # Seed admin/agent account from environment only. No hardcoded passwords:
     # set ADMIN_EMAIL and ADMIN_PASSWORD on the host (e.g. Render dashboard).
     admin_email = os.environ.get("ADMIN_EMAIL", "").strip().lower()
